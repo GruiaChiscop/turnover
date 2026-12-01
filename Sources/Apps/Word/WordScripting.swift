@@ -105,6 +105,91 @@ final class WordScript {
         return (page.flatMap(Int.init), line.flatMap(Int.init))
     }
 
+    /// Where the caret is, and the equation around it: "none|caret" or "eq|caret|start|end|text". About 20 ms an
+    /// event (Word 16.115.2, 1 Dec 2026), so asked after every arrow in an equation; the structure is asked apart.
+    nonisolated func equationCaretSync() -> (caret: Int, equation: (start: Int, end: Int, text: String)?)? {
+        guard let r = run("""
+        tell application "Microsoft Word"
+            set s to selection start of selection
+            set ms to math objects of text object of selection
+            if (count of ms) = 0 then return "none|" & s
+            set r to text range of (item 1 of ms)
+            return "eq|" & s & "|" & (start of content of r) & "|" & (end of content of r) & "|" & (content of r)
+        end tell
+        """) else { return nil }
+        let f = r.split(separator: "|", maxSplits: 4, omittingEmptySubsequences: false).map(String.init)
+        guard f.count >= 2, let caret = Int(f[1]) else { return nil }
+        guard f[0] == "eq", f.count == 5, let a = Int(f[2]), let b = Int(f[3]) else { return (caret, nil) }
+        return (caret, (a, b, f[4]))
+    }
+
+    /// The caret, and the equation around it with its structures: `known` is reused while the equation's place and
+    /// text are unchanged, so only a changed equation pays for the structure script. nil when Word did not answer.
+    ///
+    /// Word can answer before it has handled the arrow just sent: the caret read was the one before the key, one step
+    /// behind (1 Dec 2026). While it is still `previous`, ask again, every 30 ms for up to 150 ms; still there after
+    /// that, it is an edge. With no previous caret, a first 40 ms wait instead.
+    func equationAtCaret(known: WordEquation?, previous: Int?, completion: @escaping @MainActor ((caret: Int, equation: WordEquation?)?) -> Void) {
+        queue.async {
+            if previous == nil { Thread.sleep(forTimeInterval: 0.04) }
+            var answer = self.equationCaretSync()
+            var waited = 0.0
+            while let a = answer, a.caret == previous, waited < 0.15 {
+                Thread.sleep(forTimeInterval: 0.03); waited += 0.03
+                answer = self.equationCaretSync()
+            }
+            guard let c = answer else { DispatchQueue.main.async { completion(nil) }; return }
+            guard let e = c.equation else { DispatchQueue.main.async { completion((c.caret, nil)) }; return }
+            if let k = known, k.start == e.start, k.end == e.end, k.text == Array(e.text.utf16) {
+                DispatchQueue.main.async { completion((c.caret, k)) }
+                return
+            }
+            let structures = WordEquation.structures(from: self.equationStructureSync() ?? "")
+            let eq = WordEquation(start: e.start, end: e.end, text: e.text, structures: structures)
+            DispatchQueue.main.async { completion((c.caret, eq)) }
+        }
+    }
+
+    /// The structures of the equation at the selection, one a line, for WordEquation.structures(from:): about 185 ms
+    /// (1 Dec 2026), so asked once for each version of an equation. Fractions and scripts give their parts; the other
+    /// structures (radicals, integrals, matrices…) only their kind and place for now.
+    nonisolated func equationStructureSync() -> String? {
+        run("""
+        tell application "Microsoft Word"
+            -- In two steps: "item 1 of (math objects of …)" left m undefined (-2753, 1 Dec 2026).
+            set ms to math objects of text object of selection
+            set m to item 1 of ms
+            set out to ""
+            repeat with i from 1 to (count of math functions of m)
+                set f to math function i of m
+                set r to text range of f
+                set ty to (function type of f) as text
+                set out to out & ty & "|" & (start of content of r) & "|" & (end of content of r) & "|"
+                if ty is "math fraction type" then
+                    set a to text range of numerator of fraction of f
+                    set b to text range of denominator of fraction of f
+                    set out to out & "numerator:" & (start of content of a) & ":" & (end of content of a) & ",denominator:" & (start of content of b) & ":" & (end of content of b)
+                else if ty is "math superscript type" then
+                    set a to text range of equation base of superscript of f
+                    set b to text range of superscript of superscript of f
+                    set out to out & "base:" & (start of content of a) & ":" & (end of content of a) & ",superscript:" & (start of content of b) & ":" & (end of content of b)
+                else if ty is "math subscript type" then
+                    set a to text range of equation base of subscript of f
+                    set b to text range of subscript of subscript of f
+                    set out to out & "base:" & (start of content of a) & ":" & (end of content of a) & ",subscript:" & (start of content of b) & ":" & (end of content of b)
+                else if ty is "math sub superscript type" then
+                    set a to text range of equation base of sub and super script of f
+                    set b to text range of subscript of sub and super script of f
+                    set c to text range of superscript of sub and super script of f
+                    set out to out & "base:" & (start of content of a) & ":" & (end of content of a) & ",subscript:" & (start of content of b) & ":" & (end of content of b) & ",superscript:" & (start of content of c) & ":" & (end of content of c)
+                end if
+                set out to out & linefeed
+            end repeat
+            return out
+        end tell
+        """)
+    }
+
     /// The comment whose scope contains the selection, as "author: text".
     func commentAtSelection(_ completion: @escaping @MainActor (String?) -> Void) {
         queue.async {

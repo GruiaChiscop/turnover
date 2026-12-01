@@ -135,4 +135,57 @@ func wordPageReadingTests() {
         expect(line(textInfo, at: 6), [6, 7])
         expect(line(textInfo, at: text.utf16.count), [text.utf16.count, text.utf16.count])
     }
+
+    test("Word equations: the maths mark is not read again after the line") {
+        let marks: [(label: String, text: String)] = [("Maths", "cap A. to the 2"), ("light orange highlight", "B")]
+        let kept = WordMaths.lineAnnotations(marks)
+        expect(kept.map(\.label), ["light orange highlight"], "only the highlight is read after the line")
+        check(WordMaths.isMathsLabel(" math "), "the US spelling counts too")
+        check(!WordMaths.isMathsLabel("Grammatical error"), "a grammar mark is not an equation")
+    }
+    test("Word equations: said once as an equation, not as a spelling mark") {
+        let s = WordMaths.split(labels: ["Maths", "Grammatical error"])
+        check(s.isEquation, "the maths mark makes the line an equation")
+        expect(s.others, ["Grammatical error"], "the grammar mark still follows the spelling setting")
+        check(WordMaths.equationPrefix(areaDescription: "Page 1 content") != nil, "in the page: equation is said")
+        expect(WordMaths.equationPrefix(areaDescription: "Equation"), nil, "in the equation's own area its name already says it")
+    }
+
+    // "A² + x/y" as Word 16.115.2 reported it (1 Dec 2026): every structure boundary a character 13, maths letters
+    // outside the Basic Multilingual Plane (two UTF-16 units each).
+    func sampleEquation() -> WordEquation {
+        let cr = "\r"
+        let text = cr + "\u{1D434}" + cr + "2" + cr + "+" + cr + "\u{1D465}" + cr + "\u{1D466}" + cr
+        let lines = "math superscript type|0|6|base:1:3,superscript:4:5\nmath text type|6|7|\nmath fraction type|7|14|numerator:8:10,denominator:11:13\n"
+        return WordEquation(start: 0, end: 14, text: text, structures: WordEquation.structures(from: lines))
+    }
+    test("Word equations: the structure script's lines become structures and parts") {
+        let eq = sampleEquation()
+        expect(eq.structures.map(\.kind), ["superscript", "text", "fraction"])
+        expect(eq.structures[2].parts, [.init(kind: "numerator", start: 8, end: 10), .init(kind: "denominator", start: 11, end: 13)])
+        expect(eq.text.count, 14, "positions count UTF-16 units, as Word's do")
+    }
+    test("Word equations: each caret position says the part reached and the character after it") {
+        let eq = sampleEquation()
+        func say(_ caret: Int) -> String { let d = eq.describe(caret: caret); return (d.words + (d.character.map { [String($0)] } ?? [])).joined(separator: ", ") }
+        // The positions Right Arrow visited in Word, in order.
+        expect(say(0), "superscript")
+        expect(say(1), "base, A", "the maths italic capital is read as a letter")
+        expect(say(3), "end of base")
+        expect(say(4), "superscript, 2")
+        expect(say(5), "end of superscript")
+        expect(say(6), "+", "plain text between structures: only its character")
+        expect(say(7), "fraction")
+        expect(say(8), "numerator, x")
+        expect(say(10), "end of numerator")
+        expect(say(11), "denominator, y")
+        expect(say(13), "end of denominator")
+        expect(say(14), "end of equation")
+    }
+    test("Word equations: the caret touches an equation inside it and at either end, not beyond") {
+        let eq = [NSRange(location: 10, length: 66)]
+        check(WordMaths.touches(caret: 10, ranges: eq), "at its start (the first arrow there was read as plain text)")
+        check(WordMaths.touches(caret: 76, ranges: eq), "at its end, where Word keeps the accessibility caret")
+        check(!WordMaths.touches(caret: 9, ranges: eq) && !WordMaths.touches(caret: 77, ranges: eq), "the text around it is ordinary")
+    }
 }

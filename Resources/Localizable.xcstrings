@@ -5686,6 +5686,9 @@
         }
       }
     },
+    "base" : {
+      "comment" : "The part of a Word equation that carries a superscript or subscript, as the caret enters it"
+    },
     "Bass" : {
       "comment" : "An equalizer slider: the low frequencies",
       "localizations" : {
@@ -8057,6 +8060,9 @@
     "Deleting %@, 2 sessions" : {
       "comment" : "Acknowledges a requested deletion; does not claim success"
     },
+    "denominator" : {
+      "comment" : "A part of a fraction in a Word equation, as the caret enters it"
+    },
     "Describe the image at the cursor" : {
       "localizations" : {
         "ru" : {
@@ -8917,6 +8923,9 @@
         }
       }
     },
+    "end of %@" : {
+      "comment" : "The caret reached the end of a part of a Word equation: %@ is the part"
+    },
     "Ends, date" : {
       "comment" : "A field of a Calendar event",
       "localizations" : {
@@ -8967,6 +8976,9 @@
           }
         }
       }
+    },
+    "equation" : {
+      "comment" : "Before a Word equation's words as a line is read"
     },
     "Every build on GitHub, newest first, to go back to one if the newest breaks something: download it, replace the app, and skip the newer one in Updates" : {
       "localizations" : {
@@ -9700,6 +9712,9 @@
           }
         }
       }
+    },
+    "fraction" : {
+      "comment" : "A Word equation's structure, as the caret reaches it"
     },
     "Freeform" : {
       "comment" : "A group of commands in the key list",
@@ -14722,6 +14737,9 @@
           }
         }
       }
+    },
+    "numerator" : {
+      "comment" : "A part of a fraction in a Word equation, as the caret enters it"
     },
     "NVDA add-ons" : {
       "comment" : "A list of every NVDA add-on"
@@ -23591,6 +23609,9 @@
           }
         }
       }
+    },
+    "subscript and superscript" : {
+      "comment" : "A Word equation's structure, as the caret reaches it"
     },
     "Support TurnOver" : {
       "localizations" : {

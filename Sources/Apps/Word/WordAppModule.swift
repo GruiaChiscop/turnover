@@ -23,6 +23,8 @@ import CoreServices
 final class WordAppModule: AppModule {
     static let bundleID = "com.microsoft.Word"
     let script = WordScript()
+    /// Left and Right inside an equation, through Word's AppleScript (WordEquationReading.swift).
+    private(set) lazy var equations = WordEquationReader(script: script)
 
     // Word's own dictionary is the one that counts when it supplies spelling marks, including in dialog fields.
     override var supplementsSpellingMarks: Bool { false }

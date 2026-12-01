@@ -13,6 +13,26 @@ final class WordDocument: EditableText {
 
     var module: WordAppModule? { appModule as? WordAppModule }
 
+    /// Plain Left and Right in or beside an equation: Word keeps the accessibility caret still there, so its own
+    /// AppleScript says where the caret went (WordEquationReader). Elsewhere, and once the caret has left the
+    /// equation, the usual reading.
+    override func caretMovement(_ gesture: KeyboardGesture, _ unit: TextUnit) {
+        guard unit == .character, gesture.modifiers.isEmpty, ["leftArrow", "rightArrow"].contains(gesture.keyName),
+              let module, let info = try? makeTextInfo(.caret) as? WordTextInfo, info.touchesEquation() else {            module?.equations.forget()
+            super.caretMovement(gesture, unit)
+            return
+        }
+        gesture.send()
+        module.equations.afterArrow { [weak self] outcome in
+            guard let self else { return }
+            switch outcome {
+            case .spoken: break
+            case .edge: Tones.edge(keySent: true, sound: self.appModule.playsNativeCaretBoundarySound)
+            case .outside: self.caretMoved(speak: .character, gesture: gesture, info: try? self.makeTextInfo(.caret))
+            }
+        }
+    }
+
     /// Arrowing onto a table: Word moves the caret into its first cell, and that cell's focus says the table, row,
     /// column and text. The page's own text there is only Word's stand-in ("Table, 6 Rows, 2 Columns, , "): say
     /// nothing for it, unless the focus stays on the page.
