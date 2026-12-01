@@ -148,15 +148,37 @@ final class WordScript {
     /// that, it is an edge. With no previous caret, a first 40 ms wait instead: entering x₁² from before it, that wait
     /// alone still read the caret before the key, and "base, x" was never said (1 Dec 2026), so the caller passes the
     /// caret from before the key when it has one.
-    func equationAtCaret(known: WordEquation?, previous: Int?, completion: @escaping @MainActor ((caret: Int, equation: WordEquation?)?) -> Void) {
+    ///
+    /// `current` is false once a newer key has asked: that request is dropped unanswered, so keys pressed faster than
+    /// Word answers do not queue a structure script each (held arrows went silent, 1 Dec 2026).
+    ///
+    /// `unchanged` says `known` is still the equation as it stands (its words in the page are the same): then only
+    /// the caret is asked, about 20 ms, against 170 ms for the whole question, which held each arrow back (1 Dec 2026).
+    /// A caret outside `known` asks the whole question.
+    func equationAtCaret(known: WordEquation?, unchanged: Bool, previous: Int?, current: @escaping @Sendable () -> Bool, completion: @escaping @MainActor ((caret: Int, equation: WordEquation?)?) -> Void) {
         queue.async {
+            guard current() else { return }
+            if unchanged, let k = known, let p = previous {
+                var caret = self.selectionStartSync()
+                var waited = 0.0
+                while caret == p, waited < 0.15, current() {
+                    Thread.sleep(forTimeInterval: 0.015); waited += 0.015
+                    caret = self.selectionStartSync()
+                }
+                guard current() else { return }
+                if let c = caret, c >= k.start, c <= k.end {
+                    DispatchQueue.main.async { completion((c, k)) }
+                    return
+                }
+            }
             if previous == nil { Thread.sleep(forTimeInterval: 0.04) }
             var answer = self.equationCaretSync()
             var waited = 0.0
-            while let a = answer, a.caret == previous, waited < 0.15 {
+            while let a = answer, a.caret == previous, waited < 0.15, current() {
                 Thread.sleep(forTimeInterval: 0.03); waited += 0.03
                 answer = self.equationCaretSync()
             }
+            guard current() else { return }
             guard let c = answer else { DispatchQueue.main.async { completion(nil) }; return }
             guard let e = c.equation else { DispatchQueue.main.async { completion((c.caret, nil)) }; return }
             if let k = known, k.start == e.start, k.end == e.end, k.source == e.text {
@@ -167,6 +189,19 @@ final class WordScript {
             let eq = WordEquation(start: e.start, end: e.end, text: e.text, structures: structures)
             DispatchQueue.main.async { completion((c.caret, eq)) }
         }
+    }
+
+    /// Word's caret, before an arrow is sent: Word answered the first arrow's request with the caret from before
+    /// the key, and the accessibility caret inside an equation is the equation's end, so neither could tell that
+    /// answer was old (1 Dec 2026). About 20 ms; the key waits for it.
+    func selectionStart(_ completion: @escaping @MainActor (Int?) -> Void) {
+        queue.async {
+            let r = self.selectionStartSync()
+            DispatchQueue.main.async { completion(r) }
+        }
+    }
+    nonisolated func selectionStartSync() -> Int? {
+        run("tell application \"Microsoft Word\" to return selection start of selection").flatMap { Int($0) }
     }
 
     /// The structures of the equation at the caret, outermost first, one a line, for WordEquation.structures(from:):

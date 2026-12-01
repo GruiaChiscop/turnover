@@ -71,14 +71,18 @@ final class WordTextInfo: AXTextInfo {
     /// Word keeps the accessibility caret still (WordEquation). Word gives the mark only to a read that holds the whole
     /// equation: two characters, or the first 60 of a 66-character equation, came back unmarked (1 Dec 2026). So the
     /// read is the caret's line and 300 characters either side, at most 2000.
-    func touchesEquation() -> Bool {
+    /// The equation's words in the page (Word's maths speech, "cap A squared plus …") when the caret touches one,
+    /// else nil. They change when the equation is edited, so they tell whether a structure read before still holds.
+    func equationMark() -> String? {
         let n = storyLength(), c = start
-        guard n > 0 else { return false }
+        guard n > 0 else { return nil }
         let line = lineOffsets(c)
         let a = max(0, min(line?.0 ?? c, c - 300)), b = min(n, max(line?.1 ?? c, c + 300), a + 2000)
-        guard b > a, let s = textElement.param(kAXAttributedStringForRangeParameterizedAttribute, axRangeValue(a, b - a)) as? NSAttributedString else { return false }
-        let marks = Self.mathsRanges(in: s).map { NSRange(location: $0.location + a, length: $0.length) }
-        return WordMaths.touches(caret: c, ranges: marks)
+        guard b > a, let s = textElement.param(kAXAttributedStringForRangeParameterizedAttribute, axRangeValue(a, b - a)) as? NSAttributedString else { return nil }
+        for r in Self.mathsRanges(in: s) where WordMaths.touches(caret: c, ranges: [NSRange(location: r.location + a, length: r.length)]) {
+            return "\(r.location + a):" + (s.string as NSString).substring(with: r)
+        }
+        return nil
     }
     /// The ranges an attributed read marks as an equation (Word's "Maths" annotation), relative to the read.
     static func mathsRanges(in s: NSAttributedString) -> [NSRange] {

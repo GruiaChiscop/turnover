@@ -107,18 +107,20 @@ nonisolated package struct WordEquation: Equatable, Sendable {
     }
 
     /// What to say with the caret at `caret`: the parts it leaves (innermost first), the structures and parts it
-    /// enters (outermost first), then the character after it. Nothing to name and no character: a bare boundary.
+    /// enters (outermost first), then the character after it. A part's words are Word's own on Windows, which
+    /// Narrator says: "start base, r", "end base" (Microsoft 365 Insider blog, 30 Jan 2026). Nothing to name and no character: a bare boundary.
     /// Outermost is the script's order (each structure, then its parts, nested structures after): a fraction in an
     /// exponent has the exponent's very range (98-105 both, e to the a over b: 1 Dec 2026), so sizes cannot order them.
     package func describe(caret: Int) -> (words: [String], character: Character?) {
         if caret >= end { return ([Self.name(endOf: "equation")], nil) }
         var entering: [String] = [], leaving: [String] = []
+        if caret == start { entering.append(Self.start(of: Self.name(of: "equation"))) }
         for st in structures {
             if st.start == caret, let n = Self.name(of: st) { entering.append(n) }   // before its first part
             for part in st.parts where part.end > part.start {   // an empty part (a hidden root index) is never reached
                 let n = Self.name(of: part.kind)
                 guard !n.isEmpty else { continue }
-                if part.start == caret { entering.append(n) }
+                if part.start == caret { entering.append(Self.start(of: n)) }
                 if part.end == caret { leaving.append(Self.name(endOf: part.kind)) }
             }
             // Brackets with one item name no item: the end of that item is the end of the brackets. Silence came
@@ -211,9 +213,13 @@ nonisolated package struct WordEquation: Equatable, Sendable {
         default: return kind
         }
     }
-    /// "end of numerator", as the caret reaches the end of a part.
+    /// "end numerator", as the caret reaches the end of a part.
     package static func name(endOf kind: String) -> String { end(of: name(of: kind)) }
     private static func end(of name: String) -> String {
-        String(localized: "end of \(name)", comment: "The caret reached the end of a part of a Word equation: %@ is the part")
+        String(localized: "end \(name)", comment: "The caret reached the end of a part of a Word equation, as Word says it: %@ is the part")
+    }
+    /// "start numerator", as the caret enters a part.
+    private static func start(of name: String) -> String {
+        String(localized: "start \(name)", comment: "The caret entered a part of a Word equation, as Word says it: %@ is the part")
     }
 }

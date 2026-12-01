@@ -169,18 +169,18 @@ func wordPageReadingTests() {
         let eq = sampleEquation()
         func say(_ caret: Int) -> String { let d = eq.describe(caret: caret); return (d.words + (d.character.map { [String($0)] } ?? [])).joined(separator: ", ") }
         // The positions Right Arrow visited in Word, in order.
-        expect(say(0), "superscript")
-        expect(say(1), "base, A", "the maths italic capital is read as a letter")
-        expect(say(3), "end of base")
-        expect(say(4), "superscript, 2")
-        expect(say(5), "end of superscript")
+        expect(say(0), "start equation, superscript", "the equation is said where it starts")
+        expect(say(1), "start base, A", "the maths italic capital is read as a letter")
+        expect(say(3), "end base")
+        expect(say(4), "start superscript, 2")
+        expect(say(5), "end superscript")
         expect(say(6), "+", "plain text between structures: only its character")
         expect(say(7), "fraction")
-        expect(say(8), "numerator, x")
-        expect(say(10), "end of numerator")
-        expect(say(11), "denominator, y")
-        expect(say(13), "end of denominator")
-        expect(say(14), "end of equation")
+        expect(say(8), "start numerator, x")
+        expect(say(10), "end numerator")
+        expect(say(11), "start denominator, y")
+        expect(say(13), "end denominator")
+        expect(say(14), "end equation")
     }
     test("Word equations: the caret touches an equation inside it and at either end, not beyond") {
         let eq = [NSRange(location: 10, length: 66)]
@@ -195,12 +195,12 @@ func wordPageReadingTests() {
         let lines = "math superscript type|94|106|base:95:97,superscript:98:105,\nmath fraction type|98|105|numerator:99:101,denominator:102:104,\n"
         let eq = WordEquation(start: 94, end: 106, text: text, structures: WordEquation.structures(from: lines))
         func say(_ caret: Int) -> String { let d = eq.describe(caret: caret); return (d.words + (d.character.map { [String($0)] } ?? [])).joined(separator: ", ") }
-        expect(say(95), "base, e")
-        expect(say(98), "superscript, fraction", "outermost first, though both start here")
-        expect(say(99), "numerator, a")
-        expect(say(104), "end of denominator")
-        expect(say(105), "end of superscript")
-        expect(say(106), "end of equation")
+        expect(say(95), "start base, e")
+        expect(say(98), "start superscript, fraction", "outermost first, though both start here")
+        expect(say(99), "start numerator, a")
+        expect(say(104), "end denominator")
+        expect(say(105), "end superscript")
+        expect(say(106), "end equation")
     }
     // The square root of x + 1 (Word 16.115.2, 1 Dec 2026): 7 positions, 6 units of text; the empty index has none.
     test("Word equations: an empty part keeps the characters after it in place") {
@@ -210,14 +210,14 @@ func wordPageReadingTests() {
         expect(eq.character(at: 20).map(String.init), "x")
         expect(eq.character(at: 22).map(String.init), "+")
         expect(eq.character(at: 23).map(String.init), "1")
-        expect(eq.describe(caret: 24).words, ["end of under the root"])
+        expect(eq.describe(caret: 24).words, ["end under the root"])
     }
     test("Word equations: the end of brackets with one item is said") {
         let lines = "math delimiters type#40|40|47|item 1 1:41:46,\n"
         let eq = WordEquation(start: 40, end: 47, text: "\r\u{1D44E}+\u{1D44F}\r", structures: WordEquation.structures(from: lines))
-        expect(eq.describe(caret: 40).words, ["parentheses"])
+        expect(eq.describe(caret: 40).words, ["start equation", "parentheses"])
         expect(eq.describe(caret: 41).words, [], "the only item has no name")
-        expect(eq.describe(caret: 46).words, ["end of parentheses"])
+        expect(eq.describe(caret: 46).words, ["end parentheses"])
     }
     test("Word equations: every form says its structure and parts") {
         let lines = """
@@ -231,13 +231,13 @@ func wordPageReadingTests() {
         expect(st.map { WordEquation.name(of: $0) }, ["root", "integral", "parentheses", "matrix", "function"])
         expect(st[1].detail, 8747, "the integral's operator is kept")
         let eq = WordEquation(start: 18, end: 81, text: "", structures: st)
-        expect(eq.describe(caret: 18).words, ["root"])
-        expect(eq.describe(caret: 20).words, ["under the root"], "a hidden root index (19-19) is never said")
-        expect(eq.describe(caret: 68).words, ["lower limit"])
-        expect(eq.describe(caret: 72).words, ["body"], "what the integral is of")
+        expect(eq.describe(caret: 18).words, ["start equation", "root"])
+        expect(eq.describe(caret: 20).words, ["start under the root"], "a hidden root index (19-19) is never said")
+        expect(eq.describe(caret: 68).words, ["start lower limit"])
+        expect(eq.describe(caret: 72).words, ["start body"], "what the integral is of")
         expect(eq.describe(caret: 41).words, [], "a single item in brackets is not numbered")
-        expect(eq.describe(caret: 27).words, ["row 1 column 2"])
-        expect(eq.describe(caret: 26).words, ["end of row 1 column 1"])
-        expect(eq.describe(caret: 53).words, ["argument"])
+        expect(eq.describe(caret: 27).words, ["start row 1 column 2"])
+        expect(eq.describe(caret: 26).words, ["end row 1 column 1"])
+        expect(eq.describe(caret: 53).words, ["start argument"])
     }
 }

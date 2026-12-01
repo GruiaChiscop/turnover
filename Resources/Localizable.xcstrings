@@ -8926,9 +8926,6 @@
         }
       }
     },
-    "end of %@" : {
-      "comment" : "The caret reached the end of a part of a Word equation: %@ is the part"
-    },
     "Ends, date" : {
       "comment" : "A field of a Calendar event",
       "localizations" : {
@@ -33452,6 +33449,9 @@
         }
       }
     },
+    "end %@" : {
+      "comment" : "The caret reached the end of a part of a Word equation, as Word says it: %@ is the part"
+    },
     "end of document" : {
       "comment" : "Spoken message",
       "localizations" : {
@@ -42653,6 +42653,9 @@
           }
         }
       }
+    },
+    "start %@" : {
+      "comment" : "The caret entered a part of a Word equation, as Word says it: %@ is the part"
     },
     "start interacting" : {
       "comment" : "A braille chord's command, as braille help says it",
