@@ -188,4 +188,56 @@ func wordPageReadingTests() {
         check(WordMaths.touches(caret: 76, ranges: eq), "at its end, where Word keeps the accessibility caret")
         check(!WordMaths.touches(caret: 9, ranges: eq) && !WordMaths.touches(caret: 77, ranges: eq), "the text around it is ordinary")
     }
+    // e to the a over b, typed as e^(a/b) (Word 16.115.2, 1 Dec 2026): the fraction has the exponent's very range.
+    test("Word equations: a fraction in an exponent is entered after the exponent and left before it") {
+        let cr = "\r"
+        let text = cr + "\u{1D452}" + cr + cr + "\u{1D44E}" + cr + "\u{1D44F}" + cr + cr
+        let lines = "math superscript type|94|106|base:95:97,superscript:98:105,\nmath fraction type|98|105|numerator:99:101,denominator:102:104,\n"
+        let eq = WordEquation(start: 94, end: 106, text: text, structures: WordEquation.structures(from: lines))
+        func say(_ caret: Int) -> String { let d = eq.describe(caret: caret); return (d.words + (d.character.map { [String($0)] } ?? [])).joined(separator: ", ") }
+        expect(say(95), "base, e")
+        expect(say(98), "superscript, fraction", "outermost first, though both start here")
+        expect(say(99), "numerator, a")
+        expect(say(104), "end of denominator")
+        expect(say(105), "end of superscript")
+        expect(say(106), "end of equation")
+    }
+    // The square root of x + 1 (Word 16.115.2, 1 Dec 2026): 7 positions, 6 units of text; the empty index has none.
+    test("Word equations: an empty part keeps the characters after it in place") {
+        let text = "\r\u{1D465}+1\r"
+        let lines = "math radical type|18|25|degree:19:19,radicand:20:24,\n"
+        let eq = WordEquation(start: 18, end: 25, text: text, structures: WordEquation.structures(from: lines))
+        expect(eq.character(at: 20).map(String.init), "x")
+        expect(eq.character(at: 22).map(String.init), "+")
+        expect(eq.character(at: 23).map(String.init), "1")
+        expect(eq.describe(caret: 24).words, ["end of under the root"])
+    }
+    test("Word equations: the end of brackets with one item is said") {
+        let lines = "math delimiters type#40|40|47|item 1 1:41:46,\n"
+        let eq = WordEquation(start: 40, end: 47, text: "\r\u{1D44E}+\u{1D44F}\r", structures: WordEquation.structures(from: lines))
+        expect(eq.describe(caret: 40).words, ["parentheses"])
+        expect(eq.describe(caret: 41).words, [], "the only item has no name")
+        expect(eq.describe(caret: 46).words, ["end of parentheses"])
+    }
+    test("Word equations: every form says its structure and parts") {
+        let lines = """
+        math radical type|18|25|degree:19:19,radicand:20:24,
+        math nary operator type#8747|67|81|lower limit:68:69,upper limit:70:71,operand:72:80,
+        math delimiters type#40|40|47|item 1 1:41:46,
+        math matrix type|23|36|cell 1 1:24:26,cell 1 2:27:29,cell 2 1:30:32,cell 2 2:33:35,
+        math function apply type|48|57|function name:49:52,argument:53:56,
+        """
+        let st = WordEquation.structures(from: lines)
+        expect(st.map { WordEquation.name(of: $0) }, ["root", "integral", "parentheses", "matrix", "function"])
+        expect(st[1].detail, 8747, "the integral's operator is kept")
+        let eq = WordEquation(start: 18, end: 81, text: "", structures: st)
+        expect(eq.describe(caret: 18).words, ["root"])
+        expect(eq.describe(caret: 20).words, ["under the root"], "a hidden root index (19-19) is never said")
+        expect(eq.describe(caret: 68).words, ["lower limit"])
+        expect(eq.describe(caret: 72).words, ["body"], "what the integral is of")
+        expect(eq.describe(caret: 41).words, [], "a single item in brackets is not numbered")
+        expect(eq.describe(caret: 27).words, ["row 1 column 2"])
+        expect(eq.describe(caret: 26).words, ["end of row 1 column 1"])
+        expect(eq.describe(caret: 53).words, ["argument"])
+    }
 }

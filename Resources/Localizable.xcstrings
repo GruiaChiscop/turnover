@@ -5686,6 +5686,9 @@
         }
       }
     },
+    "bar" : {
+      "comment" : "A Word equation's structure (an overbar), as the caret reaches it"
+    },
     "base" : {
       "comment" : "The part of a Word equation that carries a superscript or subscript, as the caret enters it"
     },
@@ -30232,6 +30235,12 @@
         }
       }
     },
+    "absolute value" : {
+      "comment" : "A Word equation's structure, as the caret reaches it"
+    },
+    "accent" : {
+      "comment" : "A Word equation's structure, as the caret reaches it"
+    },
     "account" : {
       "comment" : "Spoken message",
       "localizations" : {
@@ -30657,6 +30666,9 @@
         }
       }
     },
+    "argument" : {
+      "comment" : "What a function (sin) in a Word equation applies to, as the caret enters it"
+    },
     "article" : {
       "comment" : "A web page's article",
       "localizations" : {
@@ -30980,6 +30992,9 @@
         }
       }
     },
+    "body" : {
+      "comment" : "What an integral or sum in a Word equation applies to, as the caret enters it"
+    },
     "bold" : {
       "comment" : "Text formatting",
       "localizations" : {
@@ -31115,6 +31130,12 @@
           }
         }
       }
+    },
+    "box" : {
+      "comment" : "A Word equation's structure, as the caret reaches it"
+    },
+    "braces" : {
+      "comment" : "A Word equation's structure, as the caret reaches it"
     },
     "braille mode display speech output" : {
       "comment" : "NVDA's braille modes",
@@ -32274,6 +32295,9 @@
         }
       }
     },
+    "contour integral" : {
+      "comment" : "A Word equation's structure, as the caret reaches it"
+    },
     "contracted braille input" : {
       "comment" : "Spoken message",
       "localizations" : {
@@ -33221,6 +33245,9 @@
         }
       }
     },
+    "double integral" : {
+      "comment" : "A Word equation's structure, as the caret reaches it"
+    },
     "double spacing" : {
       "comment" : "Paragraph line spacing",
       "localizations" : {
@@ -33458,6 +33485,9 @@
           }
         }
       }
+    },
+    "equation array" : {
+      "comment" : "A Word equation's structure, as the caret reaches it"
     },
     "escape" : {
       "comment" : "A braille chord's command, as braille help says it",
@@ -33842,6 +33872,9 @@
         }
       }
     },
+    "function name" : {
+      "comment" : "The name of a function (sin) in a Word equation, as the caret enters it"
+    },
     "gallery view" : {
       "comment" : "Notes view change"
     },
@@ -33929,6 +33962,9 @@
           }
         }
       }
+    },
+    "group character" : {
+      "comment" : "A Word equation's structure (a brace under text), as the caret reaches it"
     },
     "grouping" : {
       "comment" : "A role, spoken after an item's name",
@@ -34438,6 +34474,12 @@
         }
       }
     },
+    "integral" : {
+      "comment" : "A Word equation's structure, as the caret reaches it"
+    },
+    "intersection" : {
+      "comment" : "A Word equation's structure, as the caret reaches it"
+    },
     "invalid entry" : {
       "comment" : "A state, spoken after an item's role",
       "localizations" : {
@@ -34539,6 +34581,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "italik metin"
+          }
+        }
+      }
+    },
+    "item %lld of %lld" : {
+      "comment" : "One of the items inside brackets in a Word equation, as the caret enters it",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "item %1$lld of %2$lld"
           }
         }
       }
@@ -35927,6 +35980,9 @@
         }
       }
     },
+    "large operator" : {
+      "comment" : "A Word equation's structure, as the caret reaches it"
+    },
     "last item" : {
       "comment" : "A braille chord's command, as braille help says it",
       "localizations" : {
@@ -36103,6 +36159,9 @@
         }
       }
     },
+    "left subscript and superscript" : {
+      "comment" : "A Word equation's structure, as the caret reaches it"
+    },
     "level %@" : {
       "comment" : "How deep an item is, in an outline or a nested list",
       "localizations" : {
@@ -36154,6 +36213,9 @@
         }
       }
     },
+    "limit" : {
+      "comment" : "A part of a limit in a Word equation (the n→∞ under lim), as the caret enters it"
+    },
     "limit must be a number." : {
       "comment" : "Said to a plugin author"
     },
@@ -36173,6 +36235,9 @@
           }
         }
       }
+    },
+    "line %lld" : {
+      "comment" : "A line of an equation array in a Word equation, as the caret enters it"
     },
     "line break" : {
       "comment" : "A line break inside a paragraph, spoken as a character\nSpoken message",
@@ -36562,6 +36627,9 @@
         }
       }
     },
+    "lower limit" : {
+      "comment" : "A part of an integral, sum or limit in a Word equation, as the caret enters it"
+    },
     "macOS is asking whether TurnOver may control Microsoft Word. Choose Allow; there is no hurry." : {
       "comment" : "Spoken message",
       "localizations" : {
@@ -36666,6 +36734,9 @@
           }
         }
       }
+    },
+    "matrix" : {
+      "comment" : "A Word equation's structure, as the caret reaches it"
     },
     "matte" : {
       "comment" : "A role, spoken after an item's name",
@@ -38682,6 +38753,9 @@
         }
       }
     },
+    "norm" : {
+      "comment" : "A Word equation's structure, as the caret reaches it"
+    },
     "normal settings" : {
       "comment" : "Spoken message",
       "localizations" : {
@@ -40054,6 +40128,9 @@
         }
       }
     },
+    "parentheses" : {
+      "comment" : "A Word equation's structure, as the caret reaches it"
+    },
     "pass next key" : {
       "comment" : "Spoken message",
       "localizations" : {
@@ -40212,6 +40289,9 @@
           }
         }
       }
+    },
+    "phantom" : {
+      "comment" : "A Word equation's structure, as the caret reaches it"
     },
     "pink" : {
       "comment" : "A colour",
@@ -40484,6 +40564,9 @@
           }
         }
       }
+    },
+    "product" : {
+      "comment" : "A Word equation's structure, as the caret reaches it"
     },
     "progress bar" : {
       "comment" : "A role, spoken after an item's name",
@@ -41318,6 +41401,12 @@
         }
       }
     },
+    "root" : {
+      "comment" : "A Word equation's structure, as the caret reaches it"
+    },
+    "root index" : {
+      "comment" : "The index of a root in a Word equation (the 3 of a cube root), as the caret enters it"
+    },
     "rotor" : {
       "comment" : "A braille chord's command, as braille help says it\nVoiceOver's rotor, as it opens",
       "localizations" : {
@@ -41382,6 +41471,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "satır %@"
+          }
+        }
+      }
+    },
+    "row %lld column %lld" : {
+      "comment" : "A cell of a matrix in a Word equation, as the caret enters it",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "row %1$lld column %2$lld"
           }
         }
       }
@@ -42534,6 +42634,9 @@
         }
       }
     },
+    "square brackets" : {
+      "comment" : "A Word equation's structure, as the caret reaches it"
+    },
     "star" : {
       "comment" : "Spoken message",
       "localizations" : {
@@ -42859,6 +42962,9 @@
           }
         }
       }
+    },
+    "sum" : {
+      "comment" : "A Word equation's structure, as the caret reaches it"
     },
     "superscript" : {
       "comment" : "Text formatting",
@@ -45314,6 +45420,9 @@
         }
       }
     },
+    "triple integral" : {
+      "comment" : "A Word equation's structure, as the caret reaches it"
+    },
     "turquoise" : {
       "comment" : "A colour",
       "localizations" : {
@@ -45450,6 +45559,9 @@
         }
       }
     },
+    "under the root" : {
+      "comment" : "What a root in a Word equation is taken of, as the caret enters it"
+    },
     "underline %@" : {
       "comment" : "Underline turned on or off in Word",
       "localizations" : {
@@ -45500,6 +45612,9 @@
           }
         }
       }
+    },
+    "union" : {
+      "comment" : "A Word equation's structure, as the caret reaches it"
     },
     "unknown" : {
       "comment" : "A role, spoken after an item's name",
@@ -45706,6 +45821,9 @@
           }
         }
       }
+    },
+    "upper limit" : {
+      "comment" : "A part of an integral, sum or limit in a Word equation, as the caret enters it"
     },
     "value indicator" : {
       "comment" : "A role, spoken after an item's name",

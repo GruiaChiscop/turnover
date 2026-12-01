@@ -18,12 +18,14 @@ final class WordDocument: EditableText {
     /// equation, the usual reading.
     override func caretMovement(_ gesture: KeyboardGesture, _ unit: TextUnit) {
         guard unit == .character, gesture.modifiers.isEmpty, ["leftArrow", "rightArrow"].contains(gesture.keyName),
-              let module, let info = try? makeTextInfo(.caret) as? WordTextInfo, info.touchesEquation() else {            module?.equations.forget()
+              let module, let info = try? makeTextInfo(.caret) as? WordTextInfo, info.touchesEquation() else {
+            module?.equations.forget()
             super.caretMovement(gesture, unit)
             return
         }
+        let before = info.start
         gesture.send()
-        module.equations.afterArrow { [weak self] outcome in
+        module.equations.afterArrow(before: before) { [weak self] outcome in
             guard let self else { return }
             switch outcome {
             case .spoken: break

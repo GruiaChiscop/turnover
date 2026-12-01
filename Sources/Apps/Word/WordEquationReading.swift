@@ -19,11 +19,13 @@ final class WordEquationReader {
     enum Outcome { case spoken, edge, outside }
 
     /// After the arrow has been sent: ask Word and say where the caret is. `outside` when the caret is not in an
-    /// equation (it left it, or Word did not answer); the caller reads the move as usual then.
-    func afterArrow(_ done: @escaping @MainActor (Outcome) -> Void) {
+    /// equation (it left it, or Word did not answer); the caller reads the move as usual then. `before` is the
+    /// accessibility caret before the key: right where an equation is entered from outside, so Word's answer is
+    /// awaited until it has moved from there.
+    func afterArrow(before: Int?, _ done: @escaping @MainActor (Outcome) -> Void) {
         generation += 1
         let mine = generation
-        script.equationAtCaret(known: known, previous: lastCaret) { [weak self] answer in
+        script.equationAtCaret(known: known, previous: lastCaret ?? before) { [weak self] answer in
             guard let self, mine == self.generation else { return }
             guard let answer, let eq = answer.equation, answer.caret >= eq.start, answer.caret <= eq.end else {
                 self.lastCaret = nil

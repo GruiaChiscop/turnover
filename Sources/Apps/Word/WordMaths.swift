@@ -43,6 +43,7 @@ package enum WordMaths {
 /// in which every structure boundary is a character 13.
 nonisolated package struct WordEquation: Equatable, Sendable {
     package struct Part: Equatable, Sendable {
+        /// "numerator", "cell 1 2" (row, column), "item 2 3" (the second of three), "line 1".
         package let kind: String
         package let start: Int
         package let end: Int
@@ -50,22 +51,39 @@ nonisolated package struct WordEquation: Equatable, Sendable {
     }
     package struct Structure: Equatable, Sendable {
         package let kind: String
+        /// The operator of an integral or sum, the opening character of brackets, as a code point.
+        package let detail: Int?
         package let start: Int
         package let end: Int
         package let parts: [Part]
-        package init(kind: String, start: Int, end: Int, parts: [Part]) { self.kind = kind; self.start = start; self.end = end; self.parts = parts }
+        package init(kind: String, detail: Int? = nil, start: Int, end: Int, parts: [Part]) {
+            self.kind = kind; self.detail = detail; self.start = start; self.end = end; self.parts = parts
+        }
     }
     package let start: Int
     package let end: Int
-    /// The equation's text from Word, as UTF-16 units from `start`; 13 marks a structure's boundary.
+    /// The equation's text as UTF-16 units from `start`, one for each caret position; 13 marks a structure's boundary.
     package let text: [UInt16]
+    /// The text as Word gave it, to tell whether the equation changed.
+    package let source: String
+    /// Every structure, nested ones too, outermost first.
     package let structures: [Structure]
 
+    /// An empty part (a square root's hidden index) holds a caret position but no character in Word's text: the
+    /// radical at 18-25 gave 6 units, its index 19:19 missing, and every character after it came one early (1 Dec
+    /// 2026). A boundary mark goes in at each empty part, while the text is short of the range.
     package init(start: Int, end: Int, text: String, structures: [Structure]) {
-        self.start = start; self.end = end; self.text = Array(text.utf16); self.structures = structures
+        self.start = start; self.end = end; self.source = text; self.structures = structures
+        var units = Array(text.utf16)
+        let empty = Set(structures.flatMap(\.parts).filter { $0.start == $0.end }.map(\.start)).sorted()
+        for p in empty where units.count < end - start {
+            let i = p - start
+            if i >= 0, i <= units.count { units.insert(13, at: i) }
+        }
+        self.text = units
     }
 
-    /// The equation's structures from the structure script's lines: "kind|start|end|part:start:end,part:start:end".
+    /// The equation's structures from the structure script's lines: "kind[#code]|start|end|part:start:end,…".
     package static func structures(from lines: String) -> [Structure] {
         lines.split(whereSeparator: \.isNewline).compactMap { line in
             let f = line.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
@@ -75,7 +93,8 @@ nonisolated package struct WordEquation: Equatable, Sendable {
                 guard x.count == 3, let a = Int(x[1]), let b = Int(x[2]) else { return nil }
                 return Part(kind: x[0], start: a, end: b)
             } : []
-            return Structure(kind: kind(ofFunctionType: f[0]), start: s, end: e, parts: parts)
+            let type = f[0].split(separator: "#", maxSplits: 1).map(String.init)
+            return Structure(kind: kind(ofFunctionType: type[0]), detail: type.count > 1 ? Int(type[1]) : nil, start: s, end: e, parts: parts)
         }
     }
 
@@ -87,19 +106,27 @@ nonisolated package struct WordEquation: Equatable, Sendable {
         return k
     }
 
-    /// What to say with the caret at `caret`: the structure or part it has reached, then the character after it.
-    /// Empty words and no character on a boundary that has nothing to name.
+    /// What to say with the caret at `caret`: the parts it leaves (innermost first), the structures and parts it
+    /// enters (outermost first), then the character after it. Nothing to name and no character: a bare boundary.
+    /// Outermost is the script's order (each structure, then its parts, nested structures after): a fraction in an
+    /// exponent has the exponent's very range (98-105 both, e to the a over b: 1 Dec 2026), so sizes cannot order them.
     package func describe(caret: Int) -> (words: [String], character: Character?) {
         if caret >= end { return ([Self.name(endOf: "equation")], nil) }
-        var words: [String] = []
-        let structure = structures.first { $0.start <= caret && caret < $0.end }
-        if let st = structure, let part = st.parts.first(where: { $0.start <= caret && caret <= $0.end }) {
-            if caret == part.start { words.append(Self.name(of: part.kind)) }
-            if caret == part.end { words.append(Self.name(endOf: part.kind)) }
-        } else if let st = structure, caret == st.start, st.kind != "text", st.kind != "normal text", st.kind != "literal text" {
-            words.append(Self.name(of: st.kind))
+        var entering: [String] = [], leaving: [String] = []
+        for st in structures {
+            if st.start == caret, let n = Self.name(of: st) { entering.append(n) }   // before its first part
+            for part in st.parts where part.end > part.start {   // an empty part (a hidden root index) is never reached
+                let n = Self.name(of: part.kind)
+                guard !n.isEmpty else { continue }
+                if part.start == caret { entering.append(n) }
+                if part.end == caret { leaving.append(Self.name(endOf: part.kind)) }
+            }
+            // Brackets with one item name no item: the end of that item is the end of the brackets. Silence came
+            // there, the caret before the closing parenthesis of (a+b) (1 Dec 2026).
+            if st.parts.count == 1, let only = st.parts.first, only.end == caret, Self.name(of: only.kind).isEmpty,
+               let n = Self.name(of: st) { leaving.append(Self.end(of: n)) }
         }
-        return (words, character(at: caret))
+        return (leaving.reversed() + entering, character(at: caret))
     }
 
     /// The character after the caret, or nil on a boundary. Word's maths letters (𝑥, U+1D465) are read as letters.
@@ -111,22 +138,82 @@ nonisolated package struct WordEquation: Equatable, Sendable {
         return c
     }
 
+    /// A structure's words: "fraction", "integral", "parentheses". nil for plain text, which has no name.
+    package static func name(of st: Structure) -> String? {
+        switch st.kind {
+        case "text", "normal text", "literal text": return nil
+        case "nary operator":
+            switch st.detail {
+            case 0x222B: return String(localized: "integral", comment: "A Word equation's structure, as the caret reaches it")
+            case 0x222C: return String(localized: "double integral", comment: "A Word equation's structure, as the caret reaches it")
+            case 0x222D: return String(localized: "triple integral", comment: "A Word equation's structure, as the caret reaches it")
+            case 0x222E: return String(localized: "contour integral", comment: "A Word equation's structure, as the caret reaches it")
+            case 0x2211: return String(localized: "sum", comment: "A Word equation's structure, as the caret reaches it")
+            case 0x220F: return String(localized: "product", comment: "A Word equation's structure, as the caret reaches it")
+            case 0x22C3: return String(localized: "union", comment: "A Word equation's structure, as the caret reaches it")
+            case 0x22C2: return String(localized: "intersection", comment: "A Word equation's structure, as the caret reaches it")
+            default: return String(localized: "large operator", comment: "A Word equation's structure, as the caret reaches it")
+            }
+        case "delimiters":
+            switch st.detail {
+            case 0x5B: return String(localized: "square brackets", comment: "A Word equation's structure, as the caret reaches it")
+            case 0x7B: return String(localized: "braces", comment: "A Word equation's structure, as the caret reaches it")
+            case 0x7C: return String(localized: "absolute value", comment: "A Word equation's structure, as the caret reaches it")
+            case 0x2016: return String(localized: "norm", comment: "A Word equation's structure, as the caret reaches it")
+            default: return String(localized: "parentheses", comment: "A Word equation's structure, as the caret reaches it")
+            }
+        // Word's "lower limit" structure is lim with n→∞ under it; its parts are the base and the limit.
+        case "lower limit", "upper limit": return name(of: "limit")
+        default: return name(of: st.kind)
+        }
+    }
+
     /// The words for a structure or part kind.
     package static func name(of kind: String) -> String {
+        let words = kind.split(separator: " ").map(String.init)
+        // "cell 1 2", "item 2 3", "line 1": numbered parts.
+        if words.count == 3, words[0] == "cell", let r = Int(words[1]), let c = Int(words[2]) {
+            return String(localized: "row \(r) column \(c)", comment: "A cell of a matrix in a Word equation, as the caret enters it")
+        }
+        if words.count == 3, words[0] == "item", let k = Int(words[1]), let n = Int(words[2]) {
+            return n > 1 ? String(localized: "item \(k) of \(n)", comment: "One of the items inside brackets in a Word equation, as the caret enters it") : ""
+        }
+        if words.count == 2, words[0] == "line", let k = Int(words[1]) {
+            return String(localized: "line \(k)", comment: "A line of an equation array in a Word equation, as the caret enters it")
+        }
         switch kind {
-        case "fraction": String(localized: "fraction", comment: "A Word equation's structure, as the caret reaches it")
-        case "numerator": String(localized: "numerator", comment: "A part of a fraction in a Word equation, as the caret enters it")
-        case "denominator": String(localized: "denominator", comment: "A part of a fraction in a Word equation, as the caret enters it")
-        case "base": String(localized: "base", comment: "The part of a Word equation that carries a superscript or subscript, as the caret enters it")
-        case "superscript": String(localized: "superscript", comment: "A superscript in a Word equation, as the caret enters it")
-        case "subscript": String(localized: "subscript", comment: "A subscript in a Word equation, as the caret enters it")
-        case "sub superscript": String(localized: "subscript and superscript", comment: "A Word equation's structure, as the caret reaches it")
-        case "equation": String(localized: "equation", comment: "Before a Word equation's words as a line is read")
-        default: kind
+        case "fraction": return String(localized: "fraction", comment: "A Word equation's structure, as the caret reaches it")
+        case "numerator": return String(localized: "numerator", comment: "A part of a fraction in a Word equation, as the caret enters it")
+        case "denominator": return String(localized: "denominator", comment: "A part of a fraction in a Word equation, as the caret enters it")
+        case "base": return String(localized: "base", comment: "The part of a Word equation that carries a superscript or subscript, as the caret enters it")
+        case "superscript": return String(localized: "superscript", comment: "A superscript in a Word equation, as the caret enters it")
+        case "subscript": return String(localized: "subscript", comment: "A subscript in a Word equation, as the caret enters it")
+        case "sub superscript": return String(localized: "subscript and superscript", comment: "A Word equation's structure, as the caret reaches it")
+        case "left sub superscript": return String(localized: "left subscript and superscript", comment: "A Word equation's structure, as the caret reaches it")
+        case "radical": return String(localized: "root", comment: "A Word equation's structure, as the caret reaches it")
+        case "degree": return String(localized: "root index", comment: "The index of a root in a Word equation (the 3 of a cube root), as the caret enters it")
+        case "radicand": return String(localized: "under the root", comment: "What a root in a Word equation is taken of, as the caret enters it")
+        case "lower limit": return String(localized: "lower limit", comment: "A part of an integral, sum or limit in a Word equation, as the caret enters it")
+        case "upper limit": return String(localized: "upper limit", comment: "A part of an integral, sum or limit in a Word equation, as the caret enters it")
+        case "limit": return String(localized: "limit", comment: "A part of a limit in a Word equation (the n→∞ under lim), as the caret enters it")
+        case "operand": return String(localized: "body", comment: "What an integral or sum in a Word equation applies to, as the caret enters it")
+        case "function apply": return String(localized: "function", comment: "A Word equation's structure (sin x), as the caret reaches it")
+        case "function name": return String(localized: "function name", comment: "The name of a function (sin) in a Word equation, as the caret enters it")
+        case "argument": return String(localized: "argument", comment: "What a function (sin) in a Word equation applies to, as the caret enters it")
+        case "matrix": return String(localized: "matrix", comment: "A Word equation's structure, as the caret reaches it")
+        case "equation array": return String(localized: "equation array", comment: "A Word equation's structure, as the caret reaches it")
+        case "accent": return String(localized: "accent", comment: "A Word equation's structure, as the caret reaches it")
+        case "function bar": return String(localized: "bar", comment: "A Word equation's structure (an overbar), as the caret reaches it")
+        case "box", "boxed formula": return String(localized: "box", comment: "A Word equation's structure, as the caret reaches it")
+        case "stretch stack": return String(localized: "group character", comment: "A Word equation's structure (a brace under text), as the caret reaches it")
+        case "phantom": return String(localized: "phantom", comment: "A Word equation's structure, as the caret reaches it")
+        case "equation": return String(localized: "equation", comment: "Before a Word equation's words as a line is read")
+        default: return kind
         }
     }
     /// "end of numerator", as the caret reaches the end of a part.
-    package static func name(endOf kind: String) -> String {
-        String(localized: "end of \(name(of: kind))", comment: "The caret reached the end of a part of a Word equation: %@ is the part")
+    package static func name(endOf kind: String) -> String { end(of: name(of: kind)) }
+    private static func end(of name: String) -> String {
+        String(localized: "end of \(name)", comment: "The caret reached the end of a part of a Word equation: %@ is the part")
     }
 }

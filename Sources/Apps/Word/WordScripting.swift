@@ -105,15 +105,32 @@ final class WordScript {
         return (page.flatMap(Int.init), line.flatMap(Int.init))
     }
 
+    /// The equation holding the caret, as AppleScript: sets `s` (the caret) and `m` (the equation), or returns
+    /// "none|caret". By the paragraph's equations: the selection's own answered only the innermost part's structure
+    /// with the caret deep inside (a denominator gave the fraction, 7-17, not the equation, 0-17: 1 Dec 2026). Lists
+    /// are assigned before an item is taken: "item 1 of (math objects of …)" left the variable undefined (-2753).
+    nonisolated private static let findEquation = """
+            set s to selection start of selection
+            set ps to math objects of text object of paragraph 1 of selection
+            set m to missing value
+            repeat with k from 1 to (count of ps)
+                set q to item k of ps
+                set qr to text range of q
+                if s ≥ (start of content of qr) and s ≤ (end of content of qr) then
+                    set m to q
+                    exit repeat
+                end if
+            end repeat
+            if m is missing value then return "none|" & s
+    """
+
     /// Where the caret is, and the equation around it: "none|caret" or "eq|caret|start|end|text". About 20 ms an
     /// event (Word 16.115.2, 1 Dec 2026), so asked after every arrow in an equation; the structure is asked apart.
     nonisolated func equationCaretSync() -> (caret: Int, equation: (start: Int, end: Int, text: String)?)? {
         guard let r = run("""
         tell application "Microsoft Word"
-            set s to selection start of selection
-            set ms to math objects of text object of selection
-            if (count of ms) = 0 then return "none|" & s
-            set r to text range of (item 1 of ms)
+        \(Self.findEquation)
+            set r to text range of m
             return "eq|" & s & "|" & (start of content of r) & "|" & (end of content of r) & "|" & (content of r)
         end tell
         """) else { return nil }
@@ -128,7 +145,9 @@ final class WordScript {
     ///
     /// Word can answer before it has handled the arrow just sent: the caret read was the one before the key, one step
     /// behind (1 Dec 2026). While it is still `previous`, ask again, every 30 ms for up to 150 ms; still there after
-    /// that, it is an edge. With no previous caret, a first 40 ms wait instead.
+    /// that, it is an edge. With no previous caret, a first 40 ms wait instead: entering x₁² from before it, that wait
+    /// alone still read the caret before the key, and "base, x" was never said (1 Dec 2026), so the caller passes the
+    /// caret from before the key when it has one.
     func equationAtCaret(known: WordEquation?, previous: Int?, completion: @escaping @MainActor ((caret: Int, equation: WordEquation?)?) -> Void) {
         queue.async {
             if previous == nil { Thread.sleep(forTimeInterval: 0.04) }
@@ -140,7 +159,7 @@ final class WordScript {
             }
             guard let c = answer else { DispatchQueue.main.async { completion(nil) }; return }
             guard let e = c.equation else { DispatchQueue.main.async { completion((c.caret, nil)) }; return }
-            if let k = known, k.start == e.start, k.end == e.end, k.text == Array(e.text.utf16) {
+            if let k = known, k.start == e.start, k.end == e.end, k.source == e.text {
                 DispatchQueue.main.async { completion((c.caret, k)) }
                 return
             }
@@ -150,40 +169,79 @@ final class WordScript {
         }
     }
 
-    /// The structures of the equation at the selection, one a line, for WordEquation.structures(from:): about 185 ms
-    /// (1 Dec 2026), so asked once for each version of an equation. Fractions and scripts give their parts; the other
-    /// structures (radicals, integrals, matrices…) only their kind and place for now.
+    /// The structures of the equation at the caret, outermost first, one a line, for WordEquation.structures(from:):
+    /// "kind[#character]|start|end|part:start:end,…". Each part's own structures follow, found through a queue of
+    /// the parts' math objects (a handler's references came back undefined, 1 Dec 2026). Half a second to a second
+    /// for one structure and its parts (1 Dec 2026), so asked once for each version of an equation. Matrix cells are
+    /// "cell row column", a bracket's items "item k of n", an equation array's lines "line k". Plain text runs are
+    /// left out. `row` is a word of Word's dictionary: a variable named so could not be set (-10003).
     nonisolated func equationStructureSync() -> String? {
         run("""
         tell application "Microsoft Word"
-            -- In two steps: "item 1 of (math objects of …)" left m undefined (-2753, 1 Dec 2026).
-            set ms to math objects of text object of selection
-            set m to item 1 of ms
+        \(Self.findEquation)
+            set queue to {m}
             set out to ""
-            repeat with i from 1 to (count of math functions of m)
-                set f to math function i of m
-                set r to text range of f
-                set ty to (function type of f) as text
-                set out to out & ty & "|" & (start of content of r) & "|" & (end of content of r) & "|"
-                if ty is "math fraction type" then
-                    set a to text range of numerator of fraction of f
-                    set b to text range of denominator of fraction of f
-                    set out to out & "numerator:" & (start of content of a) & ":" & (end of content of a) & ",denominator:" & (start of content of b) & ":" & (end of content of b)
-                else if ty is "math superscript type" then
-                    set a to text range of equation base of superscript of f
-                    set b to text range of superscript of superscript of f
-                    set out to out & "base:" & (start of content of a) & ":" & (end of content of a) & ",superscript:" & (start of content of b) & ":" & (end of content of b)
-                else if ty is "math subscript type" then
-                    set a to text range of equation base of subscript of f
-                    set b to text range of subscript of subscript of f
-                    set out to out & "base:" & (start of content of a) & ":" & (end of content of a) & ",subscript:" & (start of content of b) & ":" & (end of content of b)
-                else if ty is "math sub superscript type" then
-                    set a to text range of equation base of sub and super script of f
-                    set b to text range of subscript of sub and super script of f
-                    set c to text range of superscript of sub and super script of f
-                    set out to out & "base:" & (start of content of a) & ":" & (end of content of a) & ",subscript:" & (start of content of b) & ":" & (end of content of b) & ",superscript:" & (start of content of c) & ":" & (end of content of c)
-                end if
-                set out to out & linefeed
+            set qi to 1
+            repeat while qi ≤ (count of queue) and qi ≤ 300
+                set m to item qi of queue
+                set qi to qi + 1
+                repeat with i from 1 to (count of math functions of m)
+                    set f to math function i of m
+                    set r to text range of f
+                    set ty to (function type of f) as text
+                    set extra to ""
+                    set ps to {}
+                    if ty is "math fraction type" then
+                        set ps to {{"numerator", numerator of fraction of f}, {"denominator", denominator of fraction of f}}
+                    else if ty is "math superscript type" then
+                        set ps to {{"base", equation base of superscript of f}, {"superscript", superscript of superscript of f}}
+                    else if ty is "math subscript type" then
+                        set ps to {{"base", equation base of subscript of f}, {"subscript", subscript of subscript of f}}
+                    else if ty is "math sub superscript type" then
+                        set ps to {{"base", equation base of sub and super script of f}, {"subscript", subscript of sub and super script of f}, {"superscript", superscript of sub and super script of f}}
+                    else if ty is "math left sub superscript type" then
+                        set ps to {{"subscript", subscript of left scripts of f}, {"superscript", superscript of left scripts of f}, {"base", equation base of left scripts of f}}
+                    else if ty is "math radical type" then
+                        set ps to {{"degree", degree of radical of f}, {"radicand", equation base of radical of f}}
+                    else if ty is "math nary operator type" then
+                        set extra to "#" & (operator character of nary of f)
+                        set ps to {{"lower limit", lower limit of nary of f}, {"upper limit", upper limit of nary of f}, {"operand", equation base of nary of f}}
+                    else if ty is "math function apply type" then
+                        set ps to {{"function name", func name of func of f}, {"argument", equation base of func of f}}
+                    else if ty is "math lower limit type" then
+                        set ps to {{"base", equation base of lower limit of f}, {"limit", limit of lower limit of f}}
+                    else if ty is "math upper limit type" then
+                        set ps to {{"base", equation base of upper limit of f}, {"limit", limit of upper limit of f}}
+                    else if ty is "math delimiters type" then
+                        set d to delimiter of f
+                        set extra to "#" & (beginning character of d)
+                        set n to count of math objects of d
+                        repeat with k from 1 to n
+                            set end of ps to {"item " & k & " " & n, math object k of d}
+                        end repeat
+                    else if ty is "math matrix type" then
+                        set mx to matrix of f
+                        repeat with ri from 1 to (count of math matrix rows of mx)
+                            set mrow to math matrix row ri of mx
+                            repeat with ci from 1 to (count of math objects of mrow)
+                                set end of ps to {"cell " & ri & " " & ci, math object ci of mrow}
+                            end repeat
+                        end repeat
+                    else if ty is "math equation array type" then
+                        set ea to equation array of f
+                        repeat with k from 1 to (count of math objects of ea)
+                            set end of ps to {"line " & k, math object k of ea}
+                        end repeat
+                    end if
+                    if ty is not "math text type" then set out to out & ty & extra & "|" & (start of content of r) & "|" & (end of content of r) & "|"
+                    repeat with p in ps
+                        set po to item 2 of p
+                        set pr to text range of po
+                        set out to out & (item 1 of p) & ":" & (start of content of pr) & ":" & (end of content of pr) & ","
+                        set end of queue to po
+                    end repeat
+                    if ty is not "math text type" then set out to out & linefeed
+                end repeat
             end repeat
             return out
         end tell
