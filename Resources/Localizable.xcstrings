@@ -30272,6 +30272,9 @@
         }
       }
     },
+    "after equation" : {
+      "comment" : "The caret is just after a Word equation, outside it: typing there writes after it"
+    },
     "after the words, as VoiceOver" : {
       "comment" : "A choice in the TurnOver menu",
       "localizations" : {
@@ -30869,6 +30872,9 @@
           }
         }
       }
+    },
+    "before equation" : {
+      "comment" : "The caret is just before a Word equation, outside it: typing there writes before it"
     },
     "before the words, as NVDA" : {
       "comment" : "A choice in the TurnOver menu",

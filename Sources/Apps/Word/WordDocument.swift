@@ -23,7 +23,7 @@ final class WordDocument: EditableText {
             super.caretMovement(gesture, unit)
             return
         }
-        module.equations.arrow(mark: mark, send: { gesture.send() }) { [weak self] outcome in
+        module.equations.arrow(forward: gesture.keyName == "rightArrow", mark: mark, send: { gesture.send() }) { [weak self] outcome in
             guard let self else { return }
             switch outcome {
             case .spoken: break
@@ -62,6 +62,8 @@ final class WordDocument: EditableText {
         }
         announcePageIfChanged(info)
         super.caretMoved(speak: unit, gesture: gesture, info: info)
+        if unit == .line || unit == .paragraph, let module,
+           let mark = ((info ?? (try? makeTextInfo(.caret))) as? WordTextInfo)?.equationMark() { module.equations.prepare(mark: mark) }
     }
 
     /// The page, said as the caret arrives on a new one (NVDA and JAWS do; someone on AppleVis, 5 Oct 2026: there

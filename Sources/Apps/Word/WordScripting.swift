@@ -40,6 +40,24 @@ nonisolated package final class WordAutomationState: Sendable {
     }
 }
 
+/// The equations Word described lately (WordEquationReader), and the words in the page each had when read
+/// (WordTextInfo.equationMark): the same words, the same equation. Several, so arrowing from one equation to the next
+/// and back does not read each again (about a second each, 1 Dec 2026).
+nonisolated struct WordEquationCache: Sendable {
+    var byMark: [String: WordEquation] = [:]
+    var recent: [WordEquation] = []
+
+    func keeping(_ eq: WordEquation, mark: String?) -> WordEquationCache {
+        var c = self
+        c.recent.removeAll { $0.start == eq.start && $0.end == eq.end && $0.source == eq.source }
+        c.recent.insert(eq, at: 0)
+        if c.recent.count > 20 { c.recent.removeLast(c.recent.count - 20) }
+        if c.byMark.count > 40 { c.byMark.removeAll() }
+        if let mark { c.byMark[mark] = eq }
+        return c
+    }
+}
+
 final class WordScript {
     private let queue = DispatchQueue(label: "turnover.wordscript", qos: .userInitiated)
 
@@ -140,11 +158,11 @@ final class WordScript {
         return (caret, (a, b, f[4]))
     }
 
-    /// The caret, and the equation around it with its structures: `known` is reused while the equation's place and
+    /// The caret, and the equation around it with its structures: the cached equation is reused while its place and
     /// text are unchanged, so only a changed equation pays for the structure script. nil when Word did not answer.
     ///
     /// Word can answer before it has handled the arrow just sent: the caret read was the one before the key, one step
-    /// behind (1 Dec 2026). While it is still `previous`, ask again, every 30 ms for up to 150 ms; still there after
+    /// behind (1 Dec 2026). While it is still `previous`, ask again, every 15 ms for up to 150 ms; still there after
     /// that, it is an edge. With no previous caret, a first 40 ms wait instead: entering x₁² from before it, that wait
     /// alone still read the caret before the key, and "base, x" was never said (1 Dec 2026), so the caller passes the
     /// caret from before the key when it has one.
@@ -152,17 +170,21 @@ final class WordScript {
     /// `current` is false once a newer key has asked: that request is dropped unanswered, so keys pressed faster than
     /// Word answers do not queue a structure script each (held arrows went silent, 1 Dec 2026).
     ///
-    /// `unchanged` says `known` is still the equation as it stands (its words in the page are the same): then only
-    /// the caret is asked, about 20 ms, against 170 ms for the whole question, which held each arrow back (1 Dec 2026).
-    /// A caret outside `known` asks the whole question.
-    func equationAtCaret(known: WordEquation?, unchanged: Bool, previous: Int?, current: @escaping @Sendable () -> Bool, completion: @escaping @MainActor ((caret: Int, equation: WordEquation?)?) -> Void) {
+    /// `mark` is the equation's words in the page (WordTextInfo.equationMark). The same words as the cached equation's
+    /// say it still stands: then only the caret is asked, about 20 ms, against 170 ms for the whole question, which
+    /// held each arrow back (1 Dec 2026). A caret outside it asks the whole question. The cache is read and written
+    /// here on the queue, so a request queued behind one that read the structure uses what that one read.
+    func equationAtCaret(cache: Locked<WordEquationCache>, mark: String?, previous: Int?, current: @escaping @Sendable () -> Bool, completion: @escaping @MainActor ((caret: Int, equation: WordEquation?)?) -> Void) {
         queue.async {
             guard current() else { return }
-            if unchanged, let k = known, let p = previous {
+            let began = Date()
+            let held = cache.value
+            // The deadline is time, not the sleeps counted: each question to Word took its own time, and the
+            // 150 ms wait at an end of an equation, where the caret does not move, grew to a second (1 Dec 2026).
+            if let mark, let k = held.byMark[mark], let p = previous {
                 var caret = self.selectionStartSync()
-                var waited = 0.0
-                while caret == p, waited < 0.15, current() {
-                    Thread.sleep(forTimeInterval: 0.015); waited += 0.015
+                while caret == p, Date().timeIntervalSince(began) < 0.15, current() {
+                    Thread.sleep(forTimeInterval: 0.015)
                     caret = self.selectionStartSync()
                 }
                 guard current() else { return }
@@ -173,20 +195,28 @@ final class WordScript {
             }
             if previous == nil { Thread.sleep(forTimeInterval: 0.04) }
             var answer = self.equationCaretSync()
-            var waited = 0.0
-            while let a = answer, a.caret == previous, waited < 0.15, current() {
-                Thread.sleep(forTimeInterval: 0.03); waited += 0.03
+            while let a = answer, a.caret == previous, Date().timeIntervalSince(began) < 0.15, current() {
+                Thread.sleep(forTimeInterval: 0.015)
                 answer = self.equationCaretSync()
             }
             guard current() else { return }
             guard let c = answer else { DispatchQueue.main.async { completion(nil) }; return }
             guard let e = c.equation else { DispatchQueue.main.async { completion((c.caret, nil)) }; return }
-            if let k = known, k.start == e.start, k.end == e.end, k.source == e.text {
-                DispatchQueue.main.async { completion((c.caret, k)) }
-                return
+            var eq = held.recent.first { $0.start == e.start && $0.end == e.end && $0.source == e.text }
+            if eq == nil {
+                // Kept only when the structures are this equation's: a read that failed (-1728) or found no equation,
+                // as the caret moved on, was kept as an equation with no parts, and every arrow after it named
+                // nothing (1 Dec 2026). The script's first line is the equation it described.
+                let lines = self.equationStructureSync() ?? ""
+                let described = lines.split(whereSeparator: \.isNewline).first.map(String.init) == "equation|\(e.start)|\(e.end)"
+                let read = WordEquation(start: e.start, end: e.end, text: e.text, structures: described ? WordEquation.structures(from: lines) : [])
+                guard described else { DispatchQueue.main.async { completion((c.caret, read)) }; return }
+                eq = read
             }
-            let structures = WordEquation.structures(from: self.equationStructureSync() ?? "")
-            let eq = WordEquation(start: e.start, end: e.end, text: e.text, structures: structures)
+            guard let eq else { return }
+            // The mark is the words at the caret before the key: they are this equation's only if the caret was in it.
+            let markIsThis = previous.map { $0 >= eq.start && $0 <= eq.end } ?? true
+            cache.value = held.keeping(eq, mark: markIsThis ? mark : nil)
             DispatchQueue.main.async { completion((c.caret, eq)) }
         }
     }
@@ -215,7 +245,8 @@ final class WordScript {
         tell application "Microsoft Word"
         \(Self.findEquation)
             set queue to {m}
-            set out to ""
+            set er to text range of m
+            set out to "equation|" & (start of content of er) & "|" & (end of content of er) & linefeed
             set qi to 1
             repeat while qi ≤ (count of queue) and qi ≤ 300
                 set m to item qi of queue

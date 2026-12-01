@@ -219,6 +219,25 @@ func wordPageReadingTests() {
         expect(eq.describe(caret: 41).words, [], "the only item has no name")
         expect(eq.describe(caret: 46).words, ["end parentheses"])
     }
+    test("Word equations: the structure script's first line names the equation and is no structure") {
+        let st = WordEquation.structures(from: "equation|0|17\nmath fraction type|7|17|numerator:8:10,denominator:11:16,\n")
+        expect(st.map(\.kind), ["fraction"])
+    }
+    // Arrowed in Word 16.115.2 (1 Dec 2026), the square root at 18-25 between equations at 0-17 and 26-39.
+    test("Word equations: each end has a place inside and one outside, at the same index") {
+        let eq = WordEquation(start: 18, end: 25, text: "", structures: [])
+        expect(eq.place(caret: 18, previous: 17, wasInside: false, forward: true), .before, "Right from the equation before")
+        expect(eq.place(caret: 18, previous: 18, wasInside: false, forward: true), .inside, "Right again: in, unmoved")
+        expect(eq.place(caret: 18, previous: 20, wasInside: true, forward: false), .inside)
+        expect(eq.place(caret: 18, previous: 18, wasInside: true, forward: false), .before, "Left again: out, unmoved")
+        expect(eq.place(caret: 25, previous: 24, wasInside: true, forward: true), .inside)
+        expect(eq.place(caret: 25, previous: 25, wasInside: true, forward: true), .after, "Right at the end goes out to type after it")
+        expect(eq.place(caret: 25, previous: 25, wasInside: false, forward: true), .edge, "already out: the document's end")
+        expect(eq.place(caret: 25, previous: 26, wasInside: nil, forward: false), .after, "Left from beyond")
+        expect(eq.place(caret: 25, previous: 25, wasInside: false, forward: false), .inside)
+        expect(eq.place(caret: 25, previous: 25, wasInside: nil, forward: true), .after, "unknown before: the unmoved Right went out")
+        expect(eq.place(caret: 22, previous: 22, wasInside: true, forward: true), .edge)
+    }
     test("Word equations: every form says its structure and parts") {
         let lines = """
         math radical type|18|25|degree:19:19,radicand:20:24,

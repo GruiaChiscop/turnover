@@ -83,11 +83,12 @@ nonisolated package struct WordEquation: Equatable, Sendable {
         self.text = units
     }
 
-    /// The equation's structures from the structure script's lines: "kind[#code]|start|end|part:start:end,…".
+    /// The equation's structures from the structure script's lines: "kind[#code]|start|end|part:start:end,…". The
+    /// first line, "equation|start|end", names the equation described and is no structure.
     package static func structures(from lines: String) -> [Structure] {
         lines.split(whereSeparator: \.isNewline).compactMap { line in
             let f = line.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
-            guard f.count >= 3, let s = Int(f[1]), let e = Int(f[2]) else { return nil }
+            guard f.count >= 3, f[0] != "equation", let s = Int(f[1]), let e = Int(f[2]) else { return nil }   // the header
             let parts: [Part] = f.count > 3 ? f[3].split(separator: ",").compactMap { p in
                 let x = p.split(separator: ":").map(String.init)
                 guard x.count == 3, let a = Int(x[1]), let b = Int(x[2]) else { return nil }
@@ -104,6 +105,41 @@ nonisolated package struct WordEquation: Equatable, Sendable {
         if k.hasPrefix("math ") { k.removeFirst(5) }
         if k.hasSuffix(" type") { k.removeLast(5) }
         return k
+    }
+
+    /// Where an arrow left the caret. Word keeps two places at each end of an equation, at one index: inside it and
+    /// outside it. Right at the end of an equation goes out of it, Left there comes back in, and the same at its start;
+    /// the index does not change (Word 16.115.2, 1 Dec 2026), so an unmoved caret at an end is no edge. Typing in the
+    /// place after an equation writes after it.
+    package enum Place: Equatable { case inside, before, after, edge }
+
+    /// `previous` is the caret before the arrow; `wasInside` whether it was in the equation then, nil if unknown.
+    package func place(caret c: Int, previous p: Int?, wasInside: Bool?, forward: Bool) -> Place {
+        guard end > start else { return p == c ? .edge : .inside }
+        if c == start {
+            if forward, let p, p < start { return .before }
+            if !forward, let p, p > start { return .inside }
+            guard p == c else { return .inside }
+            if forward { return wasInside == true ? .edge : .inside }
+            return wasInside == false ? .edge : .before
+        }
+        if c == end {
+            if !forward, let p, p > end { return .after }
+            if forward, let p, p < end { return .inside }
+            guard p == c else { return .inside }
+            if forward { return wasInside == false ? .edge : .after }
+            return wasInside == true ? .edge : .inside
+        }
+        return p == c ? .edge : .inside
+    }
+
+    /// "before equation", "after equation": the places outside an equation's ends.
+    package static func name(of place: Place) -> String? {
+        switch place {
+        case .before: return String(localized: "before equation", comment: "The caret is just before a Word equation, outside it: typing there writes before it")
+        case .after: return String(localized: "after equation", comment: "The caret is just after a Word equation, outside it: typing there writes after it")
+        case .inside, .edge: return nil
+        }
     }
 
     /// What to say with the caret at `caret`: the parts it leaves (innermost first), the structures and parts it
