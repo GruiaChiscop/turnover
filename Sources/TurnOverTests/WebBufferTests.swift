@@ -957,6 +957,37 @@ func webBufferTests() {
         waitForBuffer(buffer)
     }
 
+    // 8 Dec 2026: Chrome and Brave give a list's bullet as an AXListMarker of its own, which was left out; Safari puts
+    // it in the item's text. NVDA reads it in both: "bullet Apple".
+    test("list markers: Chromium's bullets and numbers are read before each item; WebKit's are read once") {
+        var f = AXFixture(app: "Public sample", bundle: "test.markers", recorded: "", root: 0, application: 1, focus: 0, nodes: [])
+        f.nodes = [
+            .init(id: 1, attrs: ["AXRole": .string("AXApplication"), "AXTitle": .string("Public sample"), "AXChildren": .elements([0])]),
+            .init(id: 0, attrs: ["AXRole": .string("AXWebArea"), "AXURL": .url("https://example.com/markers"), "AXParent": .element(1), "AXChildren": .elements([20, 30, 40])]),
+            // Chromium: marker and words apart.
+            .init(id: 20, attrs: ["AXRole": .string("AXList"), "AXSubrole": .string("AXContentList"), "AXParent": .element(0), "AXChildren": .elements([21, 22])]),
+            .init(id: 21, attrs: ["AXRole": .string("AXGroup"), "AXParent": .element(20), "AXChildren": .elements([210, 211])]),
+            .init(id: 210, attrs: ["AXRole": .string("AXListMarker"), "AXValue": .string("• "), "AXParent": .element(21)]),
+            .init(id: 211, attrs: ["AXRole": .string("AXStaticText"), "AXValue": .string("Apple"), "AXParent": .element(21)]),
+            .init(id: 22, attrs: ["AXRole": .string("AXGroup"), "AXParent": .element(20), "AXChildren": .elements([220, 221])]),
+            .init(id: 220, attrs: ["AXRole": .string("AXListMarker"), "AXValue": .string("• "), "AXParent": .element(22)]),
+            .init(id: 221, attrs: ["AXRole": .string("AXStaticText"), "AXValue": .string("Banana"), "AXParent": .element(22)]),
+            // Chromium, numbered.
+            .init(id: 30, attrs: ["AXRole": .string("AXList"), "AXSubrole": .string("AXContentList"), "AXParent": .element(0), "AXChildren": .elements([31])]),
+            .init(id: 31, attrs: ["AXRole": .string("AXGroup"), "AXParent": .element(30), "AXChildren": .elements([310, 311])]),
+            .init(id: 310, attrs: ["AXRole": .string("AXListMarker"), "AXValue": .string("1. "), "AXParent": .element(31)]),
+            .init(id: 311, attrs: ["AXRole": .string("AXStaticText"), "AXValue": .string("First"), "AXParent": .element(31)]),
+            // WebKit: the bullet inside the text.
+            .init(id: 40, attrs: ["AXRole": .string("AXList"), "AXSubrole": .string("AXContentList"), "AXParent": .element(0), "AXChildren": .elements([41])]),
+            .init(id: 41, attrs: ["AXRole": .string("AXGroup"), "AXParent": .element(40), "AXChildren": .elements([410])]),
+            .init(id: 410, attrs: ["AXRole": .string("AXStaticText"), "AXValue": .string("• Cherry"), "AXParent": .element(41)]),
+        ]
+        withFixturePage(f) { buffer, _, text in
+            let lines = buffer.lines.map { text.substring(with: NSRange(location: $0.start, length: $0.end - $0.start)) }
+            expect(lines, ["• Apple", "• Banana", "1. First", "• Cherry"], "each item with its bullet or number, once")
+        }
+    }
+
     test("links: every link on a line is a stop; Find leaves the reading position on the match (25 Nov 2026)") {
         @MainActor func stops(_ buffer: WebBuffer, forward: Bool) -> [Int] {
             var out: [Int] = [], at = forward ? -1 : buffer.text.length + 1

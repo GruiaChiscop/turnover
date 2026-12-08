@@ -791,6 +791,11 @@ public final class WebBuffer {
                 self.append(t, el)
                 self.flush()
             }
+        case "AXListMarker":
+            // A list item's bullet or number, read before its words as NVDA reads it ("bullet Apple", "1. Apple").
+            // Chromium (Chrome, Brave, Electron apps) gives it as an element of its own, "• ", that was left out; WebKit
+            // puts it in the item's text already (Safari's "• Apple"). Chrome and Brave, macOS 27.2, 8 Dec 2026.
+            if let v = el.string(kAXValueAttribute)?.trimmingCharacters(in: .whitespacesAndNewlines), !v.isEmpty { append(v, el) }
         case "AXImage" where decorativeImages:
             break   // an app whose pictures are only icons (Shortcuts: "graphic Stack of rectangles" before every folder)
         case "AXImage":
