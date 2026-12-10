@@ -1039,7 +1039,9 @@ func webBufferTests() {
             .init(id: 410, attrs: ["AXRole": .string("AXStaticText"), "AXValue": .string("• Cherry"), "AXParent": .element(41)]),
         ]
         withFixturePage(f) { buffer, _, text in
+            // The items only: in VoiceOver's order a list's start and end are lines of their own (#489).
             let lines = buffer.lines.map { text.substring(with: NSRange(location: $0.start, length: $0.end - $0.start)) }
+                .filter { !$0.hasPrefix("list with") && !$0.hasPrefix("end of") }
             expect(lines, ["• Apple", "• Banana", "1. First", "• Cherry"], "each item with its bullet or number, once")
         }
     }
