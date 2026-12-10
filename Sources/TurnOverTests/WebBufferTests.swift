@@ -1452,11 +1452,13 @@ func webBufferTests() {
             page.position = 0
             _ = press("moveByLine_back")
             var n = 0, before = ""
-            while n < 30 { let now = press("moveByCharacter_forward"); if now == link, before == endLink { break }; before = now; n += 1 }
-            expect(press("moveByCharacter_back"), endLink, "back from link: end of link")
+            // The space between the two links is in neither (links side by side, 11 Dec 2026): passed over here.
+            @MainActor func pressPastSpace(_ name: String) -> String { let w = press(name); return w == space ? press(name) : w }
+            while n < 30 { let now = press("moveByCharacter_forward"); if now == link, before == endLink { break }; if now != space { before = now }; n += 1 }
+            expect(pressPastSpace("moveByCharacter_back"), endLink, "back from link: end of link")
             check(press("moveByCharacter_back").lowercased().hasSuffix("b"), "back again: b")
             expect(press("moveByCharacter_forward"), endLink, "forward again: end of link")
-            expect(press("moveByCharacter_forward"), link, "then link")
+            expect(pressPastSpace("moveByCharacter_forward"), link, "then link")
             // By word: the same stops, one a press.
             page.position = 0
             _ = press("moveByLine_back")
