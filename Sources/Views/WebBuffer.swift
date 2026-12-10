@@ -930,7 +930,11 @@ public final class WebBuffer {
         lastTextEnd = nil
         let t = s.replacingOccurrences(of: "\n", with: " ")
         if current.isEmpty { currentElement = currentElement ?? el }
-        if !current.isEmpty, space ?? true, let last = current.last?.0.last, !last.isWhitespace, !(t.first?.isWhitespace ?? true) { addPiece(" ", el, linkDepth > 0) }
+        if !current.isEmpty, space ?? true, let prev = current.last, let last = prev.0.last, !last.isWhitespace, !(t.first?.isWhitespace ?? true) {
+            // The space added between two links side by side is in neither (11 Dec 2026), so each stays a link of its own;
+            // one added between two pieces of the same link is in it.
+            addPiece(" ", el, linkDepth > 0 && prev.2 && Self.sameLink(prev.1, el))
+        }
         addPiece(t, el, linkDepth > 0)
     }
 
@@ -1080,9 +1084,15 @@ public final class WebBuffer {
         guard lo < segments.count, segments[lo].isLink, segments[lo].start <= offset else { return nil }
         var end = segments[lo].end
         var k = lo + 1
-        while k < segments.count, segments[k].isLink, segments[k].start == end { end = segments[k].end; k += 1 }
+        while k < segments.count, segments[k].isLink, segments[k].start == end, Self.sameLink(segments[k - 1].element, segments[k].element) {
+            end = segments[k].end; k += 1
+        }
         return end
     }
+
+    /// Whether two pieces of text are in the same link: links side by side with nothing between them (a page's numbers,
+    /// "2345", on audiobookbay.lu in Brave, 11 Dec 2026) are each their own link, not one.
+    static func sameLink(_ a: AXUIElement, _ b: AXUIElement) -> Bool { linkOwner(of: a).isSame(linkOwner(of: b)) }
 
     /// NVDA's P and N in browse mode (a tester, 13 Oct 2026): the next paragraph of text, and the next text after a
     /// block of links. A block is a line with the lines that carry it on (a wrapped paragraph).
@@ -1194,14 +1204,16 @@ public final class WebBuffer {
                 // Link text inside the line; a link split over several pieces counts once.
                 var lo = 0, hi = segments.count
                 while lo < hi { let m = (lo + hi) / 2; if segments[m].end <= l.start { lo = m + 1 } else { hi = m } }
-                var prevLinkEnd = -2
+                var prevLinkEnd = -2, prevLink: AXUIElement?
                 var k = lo
                 while k < segments.count, segments[k].start < l.end {
                     let sg = segments[k]
                     // A link that began on an earlier piece of a wrapped line was counted there.
-                    if sg.isLink, sg.start >= l.start, sg.start > prevLinkEnd + 1,
+                    // A link right after another is still a link of its own unless the two pieces share one link.
+                    if sg.isLink, sg.start >= l.start, sg.start > prevLinkEnd + 1 || !(prevLink.map { Self.sameLink($0, sg.element) } ?? false),
                        !(lineIsLink && out[..<offered].contains { $0.0 == sg.start || $0.1.isSame(Self.linkOwner(of: sg.element)) }) { out.append((sg.start, sg.element)) }
                     prevLinkEnd = sg.isLink ? sg.end : -2
+                    prevLink = sg.isLink ? sg.element : nil
                     k += 1
                 }
             }

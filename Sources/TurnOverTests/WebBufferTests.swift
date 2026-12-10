@@ -992,6 +992,27 @@ func webBufferTests() {
         }
     }
 
+    // 11 Dec 2026, the owner on a page's numbers (audiobookbay.lu, Brave): links side by side with nothing between were
+    // one link to the L key, which skipped all but the first and read them all on landing.
+    test("links: links side by side with nothing between are each a stop, and a jump reads only the one it lands on") {
+        withLinksPage(["Pages: ", "link:2", "link:3", "link:4", "link:»"]) { buffer, page, text in
+            var starts: [Int] = [], at = -1
+            while starts.count < 10, let h = buffer.find(from: at, forward: true, roles: ["AXLink"]) { starts.append(h.offset); at = h.offset }
+            expect(starts.count, 4, "four links, four stops forward: \(starts) in \(text)")
+            var back: [Int] = []; at = text.length + 1
+            while back.count < 10, let h = buffer.find(from: at, forward: false, roles: ["AXLink"]) { back.append(h.offset); at = h.offset }
+            expect(back, starts.reversed(), "and four backward")
+            guard let q = BrowseModeDocument.quickNav.first(where: { $0.name == "Link" }) else { check(false, "the link key"); return }
+            var said = ""
+            let sink = Speech.sink
+            defer { Speech.sink = sink }
+            Speech.sink = { said += $0 + " " }
+            page.position = -1
+            page.quickNav(q, forward: true); page.quickNav(q, forward: true)
+            check(said.contains("3") && !said.contains("4") && !said.contains("»"), "the second press says the 3 alone: \(said)")
+        }
+    }
+
     test("VO-Right and VO-Left: each link and each run of text is an item; a long link is read once (25 Nov 2026)") {
         let footer = ["link:Privacy Policy", " · ", "link:Terms of Use", " · ", "link:Unsubscribe"]
         withLinksPage(["Intro line here", "\n"] + footer + ["\n", "Closing line here"]) { rows, page, text in
