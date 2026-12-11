@@ -100,9 +100,8 @@ final class TurnOverApp {
                                           }, hint: "Every build on GitHub, newest first, to go back to one if the newest breaks something: download it, replace the app, and skip the newer one in Updates"),
             MenuItem("Uninstall TurnOver", .submenu { Uninstaller.menuItems() })]
         TurnOverMenu.shared.readsApp = { [weak self] b in self?.lead.shouldLead(b) ?? false }
-        TurnOverMenu.shared.switchReader = { [weak self] in
+        TurnOverMenu.shared.switchReader = { [weak self] to in
             self?.inputActivation.readerSelected()
-            let to = MenuAnywhere.shared.voiceOverWasReading
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self?.lead.switchCurrent(toTurnOver: to) }
         }
         // Each style its own reader's key (the parity audit, 13 Oct 2026): NVDA+Control+Escape in the Windows style,
@@ -190,7 +189,6 @@ final class TurnOverApp {
         }
         QuickNavWatch.shared.turnOverActive = { [weak self] in self?.active ?? false }
         QuickNavWatch.shared.start()
-        ArrowQuickNav.startInStep()
         MenuAnywhere.shared.handOver = { [weak self] on in self?.lead.handOver(voiceOverOn: on) }
         MenuAnywhere.shared.shouldLead = { [weak self] b in self?.lead.shouldLead(b) ?? false }
         MenuAnywhere.shared.switchLead = { [weak self] to in self?.inputActivation.readerSelected(); self?.lead.switchCurrent(toTurnOver: to) }
@@ -357,6 +355,7 @@ final class TurnOverApp {
                 guard let self else { return }
                 let wasGone = self.goneWatch.gone
                 self.goneWatch.voiceOverStarted(flagOn: NSWorkspace.shared.isVoiceOverEnabled)
+                QuickNavWatch.shared.voiceOverChanged(on: true, pid: app.processIdentifier)
                 if wasGone { Log.info("VoiceOver's process started again: TurnOver's speech stopped; VoiceOver speaks") }
             }
         }
@@ -371,6 +370,7 @@ final class TurnOverApp {
                 let reading = HandOver.voiceOverReading
                 if Coexist.on, reading != self.voiceOverWasReading {
                     self.voiceOverWasReading = reading
+                    QuickNavWatch.shared.voiceOverChanged(on: reading)
                     self.lead.initialTakeOverPending = true
                     if let front = NSWorkspace.shared.frontmostApplication { self.lead.look(at: front) }
                     self.reconcileVoiceOverMute()
@@ -392,7 +392,8 @@ final class TurnOverApp {
                 // Coexisting, VoiceOver is the reader everywhere else: started again (a code review on 17 Oct 2026).
                 if Coexist.on {
                     Log.warning("VoiceOver: macOS says it's on but it isn't running; starting it again")
-                    Speech.speakMessage(String(localized: "VoiceOver stopped; starting it again.", comment: "Spoken message"))
+                    // VoiceOver cannot announce its own restart while its process is gone (10 Dec 2026).
+                    Speech.speakMessageInTurnOverVoice(String(localized: "VoiceOver stopped; starting it again.", comment: "Spoken message"))
                     NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: "/System/Library/CoreServices/VoiceOver.app"), configuration: NSWorkspace.OpenConfiguration()) { _, _ in }
                     return
                 }
@@ -410,6 +411,7 @@ final class TurnOverApp {
     private var heldForVoiceOver = false
 
     private func voiceOverChanged(_ on: Bool) {
+        QuickNavWatch.shared.voiceOverChanged(on: on)
         // The person's own toggle, heard by the key tap just before: theirs, over any recovery or hand-over of TurnOver's
         // (VoiceOverChangeOrigin; Codex's second review, 18 Nov 2026).
         let person = HandOver.personToggle.take(secureInputNow: IsSecureEventInputEnabled())
@@ -629,6 +631,7 @@ final class TurnOverApp {
             }
             return
         }
+        SettingsProfiles.speakPending()   // confirmed: a held profile name may be said now (10 Dec 2026, the CoExist audit)
         let resumed = resumingAfterMuteLoss
         resumingAfterMuteLoss = false
         KeyboardHandler.bypass = false
@@ -652,35 +655,12 @@ final class TurnOverApp {
 
     // MARK: Coexisting with VoiceOver: on and off while running
 
-    /// The system's keyboard focus is a password field (asked briefly: a busy app is taken as no).
-    private static func systemFocusIsPasswordField() -> Bool {
-        // The front app's own element, with its own short timeout (the system-wide element's would set every call's).
-        guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier else { return false }
-        let app = AXUIElementCreateApplication(pid)
-        AXUIElementSetMessagingTimeout(app, 0.25)
-        guard let f = app.element(kAXFocusedUIElementAttribute) else { return false }
-        return f.string(kAXSubroleAttribute) == "AXSecureTextField"
-    }
-
-    private var secureTimer: Timer?
     private func startCoexist() {
         // The Key helper asks, instead of quitting TurnOver: Command Control Period is on and off (16 Oct 2026). Through
         // the control channel: only TurnOver Key (signed by the same developer) can turn TurnOver off.
         ControlServer.shared.handlers["toggle"] = { [weak self] _, reply in
             reply(["op": "ack"])
             self?.toggleCoexist()
-        }
-        // VoiceOver is silenced by the audio tap (VoiceOverTap), not by an Activity any more (18 Oct 2026). An Activity
-        // left by an earlier build comes out, once: it kept VoiceOver's speech off in TurnOver's apps, password fields
-        // included, where VoiceOver must be heard.
-        if ActivityFlow.shared.marker.installed {
-            Log.info("coexist: an Activity from an earlier build; taking it out")
-            // Said first: VoiceOver Utility comes forward for about ten seconds and drives itself (an update from build
-            // 19 or earlier; it was silent, and looked like something going wrong).
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-                Speech.speakMessage(String(localized: "Tidying up VoiceOver's settings from an earlier TurnOver. VoiceOver Utility opens and closes by itself; a moment.", comment: "Spoken message"))
-                ActivityFlow.shared.set(apps: nil) { text in Log.info("activity removed: \(text)"); Speech.speakMessage(String(localized: "Done.", comment: "Spoken message")) }
-            }
         }
     }
     private func toggleCoexist() {
