@@ -422,6 +422,12 @@ public enum ScriptHandler {
         }
     }
 
+    /// NVDA's willSayAllResume: say all goes on after a moving script only with skim reading allowed, off by default,
+    /// so an arrow, Home or End stops it as in NVDA and JAWS.
+    public static func resumesSayAll(_ script: Script, wasInSayAll: Bool) -> Bool {
+        wasInSayAll && script.resumesSayAll && config.keyboard.allowSkimReadingInSayAll
+    }
+
     /// NVDA: executeScript, with the repeat count for "press twice". `maskKey`: a key typed for a field (held for its
     /// focus), which the log does not name.
     public static func executeScript(_ script: Script, gesture: KeyboardGesture, wasInSayAll: Bool = false, maskKey: Bool = false) {
@@ -434,7 +440,7 @@ public enum ScriptHandler {
         lastScriptTime = now
         Core.noteMainWork("script \(script.name)")   // for the watchdog's trip line (17 Nov 2026)
         Log.io("script \(script.name) for \(maskKey ? "(a typed key)" : gesture.identifier)\(lastScriptCount > 0 ? " (repeat \(lastScriptCount))" : "")")
-        let resume = wasInSayAll && script.resumesSayAll
+        let resume = resumesSayAll(script, wasInSayAll: wasInSayAll)
         let (calls0, ms0, t0) = (AXStats.calls, AXStats.ms, DispatchTime.now().uptimeNanoseconds)
         SayAll.resuming = resume
         // NVDA's on-demand speech mode: a reporting command may speak (the time, the line, the title …).

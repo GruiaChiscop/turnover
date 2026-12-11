@@ -1702,6 +1702,23 @@ func browseTextNavTests() {
         config.general.keyboardStyle = "jaws"
         expect(Speech.joined(["OK", "button"]), "OK button", "JAWS keys: the Windows family's way")
     }
+    // 11 Dec 2026, the owner: say all went on after every arrow, Home and End; in NVDA and JAWS such a key stops it.
+    test("say all: an arrow stops it, and it goes on only with skim reading allowed, as NVDA") {
+        let moves = Script(name: "moveByLine_forward", description: "", category: "", owner: nil) { _ in }
+        moves.resumesSayAll = true
+        let other = Script(name: "reportTime", description: "", category: "", owner: nil) { _ in }
+        let saved = config.keyboard.allowSkimReadingInSayAll
+        defer { config.keyboard.allowSkimReadingInSayAll = saved }
+        config.keyboard.allowSkimReadingInSayAll = false
+        check(!ScriptHandler.resumesSayAll(moves, wasInSayAll: true), "by default an arrow stops say all")
+        config.keyboard.allowSkimReadingInSayAll = true
+        check(ScriptHandler.resumesSayAll(moves, wasInSayAll: true), "with skim reading allowed it goes on from there")
+        check(!ScriptHandler.resumesSayAll(moves, wasInSayAll: false), "not when say all was not running")
+        check(!ScriptHandler.resumesSayAll(other, wasInSayAll: true), "nor after a key that does not move")
+        let fresh = try! JSONDecoder().decode(Config.Keyboard.self, from: Data("{}".utf8))
+        check(!fresh.allowSkimReadingInSayAll, "a settings file without it: off")
+    }
+
     test("JAWS keys: every key names a real command or another key, and plain keys only during say all") {
         let jaws = StyleKeymap.keys(for: .jaws)
         check(jaws.count >= 50, "the JAWS table has its keys (\(jaws.count))")
