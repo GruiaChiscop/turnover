@@ -1013,6 +1013,27 @@ func webBufferTests() {
         expect(Phrases.landing(kind: "k", words: "w"), "k, w", "NVDA's and JAWS's order for any landing")
     }
 
+    // 11 Dec 2026, the owner (audiobookbay.lu, Brave): a link whose words come in two pieces said "link" before each.
+    test("links: a link in several pieces is said once, reading and landing, in both orders") {
+        withLinksPage(["Go to ", "link:AudioBook Bay \u{1}(ABB)", " now"]) { _, page, _ in
+            var said = ""
+            Speech.sink = { said += String($0.unicodeScalars.filter { $0.value >= 32 && !(0xF8F0...0xF8FF).contains($0.value) }) + " " }
+            let link = Role.link.displayString
+            @MainActor func count(_ s: String) -> Int { s.components(separatedBy: link).count - 1 }
+            let saved = config.documentFormatting.roleOrder
+            defer { config.documentFormatting.roleOrder = saved }
+            for order in ["before", "after"] {
+                config.documentFormatting.roleOrder = order
+                said = ""; page.position = 0; page.script(named: "moveByLine_forward")?.handler(KeyboardGesture(identifier: "kb:downArrow")!)
+                said = ""; page.position = 0; page.script(named: "moveByLine_back")?.handler(KeyboardGesture(identifier: "kb:upArrow")!)
+                expect(count(said), 1, "\(order): the line says link once: \(said)")
+                guard let q = BrowseModeDocument.quickNav.first(where: { $0.name == "Link" }) else { check(false, "the link key"); return }
+                said = ""; page.position = -1; page.quickNav(q, forward: true)
+                expect(count(said), 1, "\(order): landing on it says link once: \(said)")
+            }
+        }
+    }
+
     test("links: every link on a line is a stop; Find leaves the reading position on the match (25 Nov 2026)") {
         @MainActor func stops(_ buffer: WebBuffer, forward: Bool) -> [Int] {
             var out: [Int] = [], at = forward ? -1 : buffer.text.length + 1

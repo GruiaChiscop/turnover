@@ -319,7 +319,11 @@ public final class BufferTextInfo: TextInfo {
         var lastLink: AXUIElement?
         var linkToneQueued = false
         var cursor = start
-        for s in buffer.segments where s.end > start && s.start < end {
+        let inRange = buffer.segments.filter { $0.end > start && $0.start < end }
+        // The link a piece of text is in: a link's words can come in several pieces ("AudioBook Bay " and "(ABB)" in one
+        // link on audiobookbay.lu, Brave, 11 Dec 2026), and each piece said "link" again.
+        let links = inRange.map { $0.isLink ? WebBuffer.linkOwner(of: $0.element) : nil }
+        for (i, s) in inRange.enumerated() {
             if s.start > cursor { pieces.append(textRange(cursor, s.start)) }
             let a = max(s.start, start), b = min(s.end, end)
             // A word or character inside a link that began before it (reading "about us" word by word): the link was
@@ -329,7 +333,7 @@ public final class BufferTextInfo: TextInfo {
             // Reading, a link says itself before its words in every order (the owner, 9 Dec 2026); a landing in
             // VoiceOver's order says it after them.
             let after = config.documentFormatting.rolesAfterText && isLanding
-            if s.isLink, !insideEarlierLink, lastLink.map({ !$0.isSame(s.element) }) ?? true {
+            if s.isLink, !insideEarlierLink, lastLink.map({ !$0.isSame(links[i]!) }) ?? true {
                 switch linkMode {
                 // By word in VoiceOver's order the link was a stop of its own (BoundaryStops).
                 case .speech: if !after, !(config.documentFormatting.rolesAfterText && readingUnit == .word) { pieces.append(" " + Speech.ui(Role.link.displayString) + " ") }
@@ -339,11 +343,12 @@ public final class BufferTextInfo: TextInfo {
                 case .off: break
                 }
             }
-            lastLink = s.isLink ? s.element : nil
+            lastLink = links[i]
             pieces.append(textRange(a, b))
             // VoiceOver's order: "About us, link", where the link ends (once, on the piece that ends it). A link is a
             // single-line field: a whole line of one that wraps on says it too, as each of its lines does in NVDA.
-            if after, readingUnit != .word, s.isLink, linkMode == .speech, s.end <= end || wholeLine, !(s.start < start && start > line.start && s.end > end) {
+            let linkGoesOn = i + 1 < inRange.count && links[i + 1].map { links[i]?.isSame($0) ?? false } ?? false
+            if after, readingUnit != .word, s.isLink, !linkGoesOn, linkMode == .speech, s.end <= end || wholeLine, !(s.start < start && start > line.start && s.end > end) {
                 pieces.append(", " + Speech.ui(Role.link.displayString) + " ")
             }
             cursor = b
