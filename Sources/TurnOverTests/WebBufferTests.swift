@@ -228,6 +228,32 @@ func webBufferTests() {
         release.signal(); waitForBuffer(buffer)
     }
 
+    // 11 Dec 2026, the owner in Claude: a link's words given in pieces ("T", "urnOver", "-F", "or"…) on a page that says
+    // TurnOver elsewhere were read "T urnOver -F or": each piece was looked for alone and found in the wrong place.
+    test("page text: pieces that touch on the page touch in the buffer, on a page that repeats their letters") {
+        let root = AXUIElementCreateApplication(910_400)
+        let intro = AXUIElementCreateApplication(910_401), link = AXUIElementCreateApplication(910_402)
+        let pieces = ["T", "urnOver", "-F", "or", "-M", "ac", " now"]
+        let kids = pieces.indices.map { AXUIElementCreateApplication(910_410 + Int32($0)) }
+        // The intro's words are not in the page's text as given (a rendering apart), so the reading's place lags behind.
+        let doc = "T is here, and so is urnOver, with -F and or and -M and ac.\nTurnOver-For-Mac now"
+        var nodes: [ElementKey: AXSnapshot.Node] = [
+            ElementKey(root): .init(attributes: ["AXRole": .string("AXWebArea"), "AXChildren": .array([.element(intro), .element(link)])]),
+            ElementKey(intro): .init(attributes: ["AXRole": .string("AXStaticText"), "AXValue": .string("Introduction"), "AXParent": .element(root)]),
+            ElementKey(link): .init(attributes: ["AXRole": .string("AXLink"), "AXParent": .element(root), "AXChildren": .array(kids.map { .element($0) })]),
+        ]
+        for (k, piece) in zip(kids, pieces) {
+            nodes[ElementKey(k)] = .init(attributes: ["AXRole": .string("AXStaticText"), "AXValue": .string(piece), "AXParent": .element(link)])
+        }
+        let snapshot = AXSnapshot(nodes: nodes)
+        let buffer = WebBuffer(webArea: root, collect: { _, _, _ in
+            WebBufferCollection(snapshot: snapshot, documentText: doc, focusedPart: nil, stop: nil, elapsedMs: 0)
+        })
+        buffer.build()
+        waitForBuffer(buffer)
+        check((buffer.text as String).contains("TurnOver-For-Mac now"), "the link's words as on the page: \((buffer.text as String).debugDescription)")
+    }
+
     test("document snapshot: interpretation and navigation never fall back to live AX") {
         let root = AXUIElementCreateApplication(910_000)
         let entered = DispatchSemaphore(value: 0), release = DispatchSemaphore(value: 0), collected = DispatchSemaphore(value: 0)

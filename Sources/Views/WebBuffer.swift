@@ -761,9 +761,17 @@ public final class WebBuffer {
             if let v = el.string(kAXValueAttribute).flatMap({ $0.isEmpty ? nil : $0 }) ?? (iosContent ? el.string(kAXDescriptionAttribute) : nil), !v.isEmpty {
                 // Where this text is in WebKit's text: a line break between it and the text before means a <br>.
                 let window = NSRange(location: docCursor, length: min(docText.length - docCursor, 2000 + (v as NSString).length))
-                let r = window.length > 0 ? docText.range(of: v, options: .literal, range: window) : NSRange(location: NSNotFound, length: 0)
+                var r = window.length > 0 ? docText.range(of: v, options: .literal, range: window) : NSRange(location: NSNotFound, length: 0)
                 var space: Bool? = nil
-                if r.location != NSNotFound {
+                // The text before and this one, found together, touch on the page. A short piece found alone can be
+                // another place that has the same letters: Claude's link "TurnOver-For-Mac" comes as "T", "urnOver", "-F",
+                // "or"…, on a page that says TurnOver many times, and was read "T urnOver -F or" (11 Dec 2026). The
+                // place found together is where the reading is in the page's text from then on.
+                if let joined = touching(v) {
+                    r = joined
+                    space = false
+                    docCursor = r.location + r.length
+                } else if r.location != NSNotFound {
                     if let p = lastTextEnd, !current.isEmpty, r.location >= p {
                         let between = docText.substring(with: NSRange(location: p, length: r.location - p))
                         if between.contains("\n") { flush() }
@@ -923,6 +931,20 @@ public final class WebBuffer {
     private func addPiece(_ s: String, _ el: AXUIElement, _ link: Bool) {
         current.append((s, el, link))
         if s.contains(where: { !$0.isWhitespace }) { textPieces += 1 }
+    }
+
+    /// Where `v` is in the page's text right after the piece before it, when the two touch there: the end of the piece
+    /// before (up to 40 characters of it) and `v` found as one, near the reading's place in the page's text.
+    private func touching(_ v: String) -> NSRange? {
+        guard let prev = current.last?.0, let last = prev.last, !last.isWhitespace, let first = v.first, !first.isWhitespace,
+              docText.length > 0 else { return nil }
+        let tail = String(prev.suffix(40)), tailLength = (tail as NSString).length
+        let joined = tail + v
+        let from = max(0, docCursor - tailLength - 2000)
+        let window = NSRange(location: from, length: min(docText.length - from, 4000 + (joined as NSString).length))
+        let found = docText.range(of: joined, options: .literal, range: window)
+        guard found.location != NSNotFound else { return nil }
+        return NSRange(location: found.location + tailLength, length: (v as NSString).length)
     }
 
     /// `space`: whether the page has white space between this piece and the last (nil: not known, so add one).
