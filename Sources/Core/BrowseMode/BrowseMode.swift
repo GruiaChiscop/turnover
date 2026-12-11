@@ -344,6 +344,7 @@ public final class BrowseModeDocument: ScriptableObject {
         buffer.build()
         watchWhileFilling()
         if !first {
+            foundLoaded = false   // a page that came in this web area loaded here: read on arrival
             // A new page starts in browse mode, as NVDA's new document does. Focus mode carried over from the page
             // before (Google's search box) kept the new page from being announced, and its keys went to the page
             // (a tester, 12 Oct 2026). A page that puts the focus in a field switches again by itself.
@@ -378,12 +379,21 @@ public final class BrowseModeDocument: ScriptableObject {
     }
     /// The page last announced (its title and its reading), so a page is announced once as it arrives.
     package var announcedURL = ""
+    /// The page had finished loading when TurnOver first found it: TurnOver had just started, or the app came to the
+    /// front with the page already there. Such a page is announced without being read through; one that loads while it
+    /// is in front is read (the owner, 11 Dec 2026: TurnOver read a page through on its restart). Safari, Chrome, Brave
+    /// and Electron apps give AXLoaded on the web area (macOS 27.2, 11 Dec 2026); without it, the page is read as before.
+    var foundLoaded: Bool
+    /// Whether the last page announced was to be read through (nil: none yet), for the log and the tests.
+    package private(set) var readThroughOnArrival: Bool?
 
     /// NVDA: a page arriving says its title, then is read (automatic say all, on by default), or, with that off,
     /// its first line (or the line it resumes at).
-    func announcePage() {
+    package func announcePage() {
         guard !navigationWaiting, !navigationTitleOwned else { return }
         announcedURL = lastURL
+        let cameIntoFocus = foundLoaded
+        foundLoaded = false
         // The first of these that says something. Claude's page has its conversation's name as its title and an empty
         // description, and an empty description was taken as the answer: switching conversations never said which
         // one, and the owner read two headings to find he was in the wrong one (14 Nov 2026).
@@ -411,7 +421,9 @@ public final class BrowseModeDocument: ScriptableObject {
             position = 0
             return
         }
-        if config.virtualBuffers.autoSayAllOnPageLoad {
+        readThroughOnArrival = config.virtualBuffers.autoSayAllOnPageLoad && !cameIntoFocus
+        if cameIntoFocus, config.virtualBuffers.autoSayAllOnPageLoad { Log.io("browse mode: the page was loaded when found; its line, not a say all") }
+        if config.virtualBuffers.autoSayAllOnPageLoad, !cameIntoFocus {
             // Not a page the focus only passes through: Mail's message pane, on the way to the search field, had the
             // whole message read out (8 Oct 2026).
             let epoch = pageGeneration, intent = bufferIntent, movedAt = positionMovedAt
@@ -483,6 +495,7 @@ public final class BrowseModeDocument: ScriptableObject {
 
     package init(webArea: AXUIElement, buffer suppliedBuffer: WebBuffer? = nil) {
         self.webArea = webArea
+        foundLoaded = (webArea.attr("AXLoaded") as? NSNumber)?.boolValue ?? false
         bridge = WebDocumentBridge(webArea: webArea)
         buffer = suppliedBuffer ?? WebBuffer(webArea: webArea)
         super.init()
