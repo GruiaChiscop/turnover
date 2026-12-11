@@ -177,6 +177,7 @@ extension BrowseModeDocument {
         if case .address(let address) = addressNow { lastURL = address }
         announcedURL = lastURL
         announceWhenReady = false
+        foundLoaded = false   // a document the app moved to here: it came while the page was in front
         cancelBuffer()
         hiddenRunner.cancel(); hiddenFocus = nil; hiddenKnown = nil; hiddenLearned = nil; hiddenCheckUntil = .distantPast
         lastFocusElement = nil
