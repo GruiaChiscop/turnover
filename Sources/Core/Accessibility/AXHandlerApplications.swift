@@ -37,6 +37,17 @@ extension AXHandler {
         return pid > 0
     }
 
+    /// The last app to come to the front: when, and when it was launched.
+    package static var lastActivation: (pid: pid_t, at: Date, launched: Date?)?
+
+    /// Whether this app came to the front a moment ago, having been running for a while: a page found in it now was
+    /// already there, not loaded in front (11 Dec 2026: on TurnOver's restart Brave had not yet said its page was loaded).
+    package static func cameToFrontWithPageThere(pid: pid_t, now: Date = Date()) -> Bool {
+        guard let a = lastActivation, a.pid == pid, now.timeIntervalSince(a.at) < 1.5 else { return false }
+        guard let launched = a.launched else { return false }
+        return a.at.timeIntervalSince(launched) > 5
+    }
+
     func appActivated(_ app: NSRunningApplication, preservingFocus observedFocus: TurnOverObject? = nil) {
         let pid = app.processIdentifier
         guard Self.activationNamesApplication(pid: pid) else {
@@ -55,6 +66,7 @@ extension AXHandler {
         let old = activePid
         if ApplicationChooser.driveAlertVisit?.pid == old { ApplicationChooser.driveAlertVisit = nil }
         activePid = pid
+        Self.lastActivation = (pid, Date(), app.launchDate)
         Log.io("app activated: \(app.localizedName ?? "?") pid \(pid)")
         // An application's menus close when it leaves the front; one still counted open would take the letters
         // typed in the application now in front as menu type-ahead (Safari's page menu ate "in safari" in Claude).
