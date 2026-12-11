@@ -382,7 +382,8 @@ public final class BrowseModeDocument: ScriptableObject {
     /// The page had finished loading when TurnOver first found it: TurnOver had just started, or the app came to the
     /// front with the page already there. Such a page is announced without being read through; one that loads while it
     /// is in front is read (the owner, 11 Dec 2026: TurnOver read a page through on its restart). Safari, Chrome, Brave
-    /// and Electron apps give AXLoaded on the web area (macOS 27.2, 11 Dec 2026); without it, the page is read as before.
+    /// and Electron apps give AXLoaded on the web area (macOS 27.2, 11 Dec 2026). Brave, just after TurnOver started,
+    /// had not said it yet: a page found as its long-running app comes to the front counts as already there too.
     var foundLoaded: Bool
     /// Whether the last page announced was to be read through (nil: none yet), for the log and the tests.
     package private(set) var readThroughOnArrival: Bool?
@@ -495,7 +496,9 @@ public final class BrowseModeDocument: ScriptableObject {
 
     package init(webArea: AXUIElement, buffer suppliedBuffer: WebBuffer? = nil) {
         self.webArea = webArea
-        foundLoaded = (webArea.attr("AXLoaded") as? NSNumber)?.boolValue ?? false
+        let loaded = (webArea.attr("AXLoaded") as? NSNumber)?.boolValue
+        foundLoaded = loaded == true || AXHandler.cameToFrontWithPageThere(pid: webArea.pid)
+        Log.io("browse mode: page found \(loaded.map { $0 ? "loaded" : "loading" } ?? "with no load state")\(foundLoaded && loaded != true ? ", its app just came to the front" : "")")
         bridge = WebDocumentBridge(webArea: webArea)
         buffer = suppliedBuffer ?? WebBuffer(webArea: webArea)
         super.init()
