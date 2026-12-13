@@ -839,7 +839,11 @@ public final class WebBuffer {
         default:
             let isLandmark = sub.hasPrefix("AXLandmark") || sub == "AXDocumentArticle" || sub == "AXBlockQuote"
             let announced = Self.announcedContainers.contains(role) || isLandmark || Self.announcedSubroles.contains(sub)
-            let block = Self.blockRoles.contains(role) || isLandmark || sub == "AXListItem" || role == "AXMenuBar" || Self.announcedSubroles.contains(sub)
+            // Bold, italic or code in a sentence, and whatever a link holds, go on the line they are in, as in NVDA. The
+            // Claude app's "**What is left** goes on" and a link to a pull request with its icon in a span were broken
+            // over several lines (12 Dec 2026). A link around blocks still breaks where the page's text has new lines.
+            let inline = role == "AXGroup" && !isLandmark && !Self.announcedSubroles.contains(sub) && (sub.hasSuffix("StyleGroup") || linkDepth > 0)
+            let block = (Self.blockRoles.contains(role) && !inline) || isLandmark || sub == "AXListItem" || role == "AXMenuBar" || Self.announcedSubroles.contains(sub)
             if block { flush() }
             if announced { pendingEntering.append(el); containerStack.append(el) }
             if Self.tableRowRoles.contains(role) { tableRowStack.append((el, role)) }
@@ -895,7 +899,10 @@ public final class WebBuffer {
         if frame.isLink {
             // Nothing from inside it: the line being built is as it was (as always); for a link a pass stopped inside,
             // no piece with words came in either part.
-            let nothing = frame.resumed ? textPieces == frame.textPiecesAtOpen : current.count == frame.countAtOpen
+            // White space alone is nothing: a span inside the link now stays on the link's line (12 Dec 2026) and keeps it.
+            let nothing = frame.resumed ? textPieces == frame.textPiecesAtOpen
+                : current.count == frame.countAtOpen
+                    || (current.count > frame.countAtOpen && current[frame.countAtOpen...].allSatisfy { $0.0.allSatisfy(\.isWhitespace) })
             if nothing, !stopped,
                let t = frame.element.string(kAXTitleAttribute) ?? frame.element.string(kAXDescriptionAttribute), !t.isEmpty { append(t, frame.element) }
             linkDepth -= 1

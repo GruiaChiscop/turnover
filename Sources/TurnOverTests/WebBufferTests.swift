@@ -228,6 +228,38 @@ func webBufferTests() {
         release.signal(); waitForBuffer(buffer)
     }
 
+    // 12 Dec 2026, the owner in Claude: a sentence with bold and code in it, and a link holding its icon in a span,
+    // were read over four lines; NVDA reads each on one.
+    test("page text: bold, code and what a link holds stay on the line they are in") {
+        var nodes: [ElementKey: AXSnapshot.Node] = [:]
+        var next: Int32 = 910_500
+        func node(_ attributes: [String: AXSnapshotValue], _ kids: [AXUIElement] = []) -> AXUIElement {
+            let e = AXUIElementCreateApplication(next); next += 1
+            var all = attributes
+            if !kids.isEmpty { all["AXChildren"] = .array(kids.map { .element($0) }) }
+            nodes[ElementKey(e)] = .init(attributes: all)
+            return e
+        }
+        func text(_ v: String) -> AXUIElement { node(["AXRole": .string("AXStaticText"), "AXValue": .string(v)]) }
+        let strong = node(["AXRole": .string("AXGroup"), "AXSubrole": .string("AXStrongStyleGroup")], [text("What is left")])
+        let code = node(["AXRole": .string("AXGroup"), "AXSubrole": .string("AXCodeStyleGroup")], [text("main")])
+        let icon = node(["AXRole": .string("AXGroup")], [node(["AXRole": .string("AXImage"), "AXDescription": .string("Open")])])
+        let link = node(["AXRole": .string("AXLink"), "AXTitle": .string("Open pull request")], [icon, text("pull request")])
+        let paragraph = node(["AXRole": .string("AXGroup")], [strong, text(" is the "), link, text(" for "), code, text(".")])
+        let after = node(["AXRole": .string("AXGroup")], [text("Next paragraph.")])
+        let root = node(["AXRole": .string("AXWebArea")], [paragraph, after])
+        let snapshot = AXSnapshot(nodes: nodes)
+        let doc = "What is left is the \u{FFFC}pull request for main.\nNext paragraph."
+        let buffer = WebBuffer(webArea: root, collect: { _, _, _ in
+            WebBufferCollection(snapshot: snapshot, documentText: doc, focusedPart: nil, stop: nil, elapsedMs: 0)
+        })
+        buffer.build()
+        waitForBuffer(buffer)
+        let lines = (buffer.text as String).split(separator: "\n").map(String.init)
+        check(lines.count == 2 && lines.first?.hasPrefix("What is left is the ") == true && lines.first?.hasSuffix(" for main.") == true,
+              "one line for the sentence, one for the next: \(lines)")
+    }
+
     test("document snapshot: interpretation and navigation never fall back to live AX") {
         let root = AXUIElementCreateApplication(910_000)
         let entered = DispatchSemaphore(value: 0), release = DispatchSemaphore(value: 0), collected = DispatchSemaphore(value: 0)
