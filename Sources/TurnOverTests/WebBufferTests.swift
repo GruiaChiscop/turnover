@@ -1213,7 +1213,7 @@ func webBufferTests() {
 
     // Option Left from the text after a table said "table with 3 rows and 3 columns row 3 blank" and never the cell's
     // words (8 Dec 2026, the owner): the stop was on TurnOver's own break after the cell, which is now passed over.
-    @MainActor func withTablePage(after: Bool, rowHeaders: Bool = false, _ body: (BrowseModeDocument, NSString, (String) -> String) -> Void) {
+    @MainActor func withTablePage(after: Bool, rowHeaders: Bool = false, linked: Bool = false, _ body: (BrowseModeDocument, NSString, (String) -> String) -> Void) {
         var f = AXFixture(app: "Public sample", bundle: "test.table", recorded: "", root: 0, application: 1, focus: 0, nodes: [])
         func text(_ id: Int, _ parent: Int, _ words: String) { f.nodes.append(.init(id: id, attrs: ["AXRole": .string("AXStaticText"), "AXValue": .string(words), "AXParent": .element(parent)])) }
         f.nodes = [
@@ -1231,6 +1231,13 @@ func webBufferTests() {
                 f.nodes.append(.init(id: r * 10 + c, attrs: ["AXRole": .string("AXCell"), "AXParent": .element(r), "AXChildren": .elements([r * 100 + c]), "AXColumnIndexRange": .range(c, 1), "AXRowIndexRange": .range(n, 1)]))
                 text(r * 100 + c, r * 10 + c, w)
             }
+        }
+        if linked {
+            // "Cluj" is a link in its cell.
+            f.nodes.removeAll { $0.id == 401 || $0.id == 4001 }
+            f.nodes.append(.init(id: 401, attrs: ["AXRole": .string("AXCell"), "AXParent": .element(40), "AXChildren": .elements([4100]), "AXColumnIndexRange": .range(1, 1), "AXRowIndexRange": .range(1, 1)]))
+            f.nodes.append(.init(id: 4100, attrs: ["AXRole": .string("AXLink"), "AXParent": .element(401), "AXChildren": .elements([4001])]))
+            text(4001, 4100, "Cluj")
         }
         for c in [50, 51] { f.nodes.append(.init(id: c, attrs: ["AXRole": .string("AXColumn"), "AXParent": .element(20)])) }
         let saved = config.documentFormatting.roleOrder
@@ -1251,7 +1258,7 @@ func webBufferTests() {
                 check(!into.contains("blank"), "the break is not read: \(into)")
                 // VoiceOver's order: the table's edge is a stop of its own, then the cell.
                 let cell = after ? press("moveByWord_back") : into
-                check(cell.hasSuffix("Iasi"), "the last cell's words (after: \(after)): \(cell)")
+                check(cell.contains("Iasi"), "the last cell's words (after: \(after)): \(cell)")
             }
         }
     }
@@ -1264,6 +1271,19 @@ func webBufferTests() {
                 expect((0..<3).map { _ in press("moveByLine_back") },
                        after ? ["row 3 Dan, City, Iasi, column 2", "Name, Dan, column 1", "row 2 Ana Pop, City, Cluj, column 2"]
                              : ["table with 3 rows and 2 columns Dan row 3 City column 2 Iasi", "Name column 1 Dan", "Ana Pop row 2 City column 2 Cluj"], "up, after: \(after)")
+            }
+        }
+    }
+    test("tables: by character and word a link in a cell comes after the cell, in VoiceOver's order") {
+        withTablePage(after: true, linked: true) { page, text, press in
+            for (name, start, from, n, wanted) in [
+                ("moveByCharacter_forward", "p\n", "p", 8, ["City, column 2", "link", "cap c", "l", "u", "j", "end of link", "row 3 Name, column 1"]),
+                ("moveByCharacter_back", "Dan", "D", 4, ["row 2 City, column 2", "end of link", "j", "u"]),
+                ("moveByWord_forward", "Pop", "P", 4, ["link", "City, Cluj, column 2", "end of link", "row 3 Name, Dan, column 1"]),
+                ("moveByWord_back", "Dan", "D", 4, ["end of link", "row 2 City, Cluj, column 2", "link", "Name, Pop, column 1"])] {
+                page.position = text.range(of: start).location
+                page.speakQuickNavText(at: page.position, link: false)
+                expect((0..<n).map { _ in press(name) }, wanted, "\(name) from \(from)")
             }
         }
     }
@@ -1287,11 +1307,31 @@ func webBufferTests() {
             page.position = 0
             expect(press("nextTable"), "table, 2 columns, 3 rows", "the table key lands on its start line")
             // Its edges are stops by word and character too, and nothing is read between them and the cells.
-            expect((0..<3).map { _ in press("moveByWord_forward") }, ["Name", "City", "Ana"], "VoiceOver, words")
-            expect((0..<5).map { _ in press("moveByWord_back") }, ["City", "Name", "table, 2 columns, 3 rows", "period", "here"], "VoiceOver, words back")
+            expect((0..<5).map { _ in press("moveByWord_forward") },
+                   ["Name, column 1", "City, column 2", "row 2 Name, Ana, column 1", "Pop", "City, Cluj, column 2"], "VoiceOver, words")
+            expect((0..<7).map { _ in press("moveByWord_back") },
+                   ["Name, Pop, column 1", "Ana", "row 1, City, column 2", "Name, column 1", "table, 2 columns, 3 rows", "period", "here"], "VoiceOver, words back")
             page.position = 0
             _ = press("nextTable")
             expect((0..<2).map { _ in press("moveByCharacter_back") }, ["period", "e"], "VoiceOver, characters back")
+        }
+        withTablePage(after: true, rowHeaders: true) { page, text, press in
+            page.position = 0
+            _ = press("nextTable")
+            expect((0..<6).map { _ in press("moveByCharacter_forward") }, ["column 1", "cap n", "a", "m", "e", "column 2"], "into the table, a stop for each cell")
+            page.position = text.range(of: "uj\n").location
+            page.speakQuickNavText(at: page.position, link: false)
+            expect((0..<7).map { _ in press("moveByCharacter_forward") },
+                   ["j", "row 3 Name, column 1", "cap d", "a", "n", "City, column 2", "cap i"], "VoiceOver, characters: the cell reached, then its letters")
+            // Back, the cell reached too; its first press the other way reads the letter on that side.
+            expect((0..<6).map { _ in press("moveByCharacter_back") },
+                   ["Name, column 1", "n", "a", "cap d", "row 2 Ana Pop, City, column 2", "j"], "VoiceOver, characters back")
+            page.position = text.range(of: "After").location
+            page.speakQuickNavText(at: page.position, link: false)
+            expect((0..<3).map { _ in press("moveByCharacter_back") }, ["end of table", "row 3 Dan, City, column 2", "i"], "into the table from below")
+            page.position = text.range(of: "After").location
+            page.speakQuickNavText(at: page.position, link: false)
+            expect((0..<2).map { _ in press("moveByWord_back") }, ["end of table", "row 3 Dan, City, Iasi, column 2"], "the same by word")
         }
         let saved = (config.documentFormatting.tableHeaders, config.documentFormatting.tableCellCoordinates)
         defer { (config.documentFormatting.tableHeaders, config.documentFormatting.tableCellCoordinates) = saved }
