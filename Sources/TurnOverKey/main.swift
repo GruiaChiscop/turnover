@@ -73,12 +73,22 @@ final class Bell {
 /// "TurnOver on" / "TurnOver off", in the voice and at the rate set for TurnOver (its settings.json).
 final class Voice {
     private let synth = AVSpeechSynthesizer()
-    func say(_ text: String) {
+    @MainActor private static let emergencyVoice = AVSpeechSynthesizer()
+    func say(_ text: String, emergency: Bool = false) {
         let u = AVSpeechUtterance(string: text)
         let settings = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("TurnOver/settings.json")
         if let data = try? Data(contentsOf: settings),
            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let speech = json["speech"] as? [String: Any] {
+            if speech["useVoiceOver"] as? Bool == true, CoexistAvailability.isSupported,
+               CFPreferencesCopyAppValue("coexist" as CFString, readerID as CFString) as? Bool == true {
+                DispatchQueue.global(qos: .userInitiated).async {
+                    if !VoiceOverOutput.announce(text), emergency {
+                        DispatchQueue.main.async { Self.emergencyVoice.speak(AVSpeechUtterance(string: text)) }
+                    }
+                }
+                return
+            }
             if let id = speech["voice"] as? String, let v = AVSpeechSynthesisVoice(identifier: id) { u.voice = v }
             if let r = speech["rate"] as? Double { u.rate = Float(r) }
         }
@@ -95,10 +105,11 @@ final class Key {
 
     init() {
         var type = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-        InstallEventHandler(GetApplicationEventTarget(), { _, _, context in
+        InstallEventHandler(GetApplicationEventTarget(), { _, event, context in
             guard let context else { return noErr }
             let me = Unmanaged<Key>.fromOpaque(context).takeUnretainedValue()
-            DispatchQueue.main.async { MainActor.assumeIsolated { me.pressed() } }
+            let time = GetEventTime(event)
+            DispatchQueue.main.async { MainActor.assumeIsolated { me.pressed(at: time) } }
             return noErr
         }, 1, &type, Unmanaged.passUnretained(self).toOpaque(), &handler)
         registerHotKey(tries: 15)
@@ -138,6 +149,11 @@ final class Key {
     // VoiceOver's key itself.)
     private var watch = ReaderWatch()
     private var readerPIDs: Set<pid_t> { Set(NSRunningApplication.runningApplications(withBundleIdentifier: readerID).map(\.processIdentifier)) }
+    private var readerUsesCoexist: Bool {
+        // 10 Dec 2026, the CoExist audit: both the toggle and crash recovery must use the reader's OS requirement.
+        guard CoexistAvailability.isSupported else { return false }
+        return (CFPreferencesCopyAppValue("coexist" as CFString, readerID as CFString) as? Bool) ?? false
+    }
 
     /// A line in the helper's own log, ~/Library/Logs/TurnOver Key.log. (Not TurnOver's folder: writing into another
     /// app's data asks macOS's privacy permission, and stalled the helper, 4 Oct 2026.)
@@ -155,13 +171,10 @@ final class Key {
             // An Activity left by a build before 18 Oct: VoiceOver is silent in TurnOver's apps until it's out, so a
             // TurnOver that stopped comes back whatever VoiceOver says.
             let activityIn = oldActivityInstalled()
-            // Coexisting (experimental, off unless turned on): VoiceOver is on all the time and silenced in TurnOver's
-            // apps, so a TurnOver that stopped comes back whatever VoiceOver says.
-            let coexist = (CFPreferencesCopyAppValue("coexist" as CFString, readerID as CFString) as? Bool) ?? false
             // VoiceOver talking is its flag and its process: the flag alone stays on after VoiceOver was quit by script
             // or crashed (a code review, 25 Oct 2026).
             let voiceOverTalking = NSWorkspace.shared.isVoiceOverEnabled && !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.VoiceOver").isEmpty
-            guard !back, !voiceOverTalking || coexist || activityIn else {   // restarted, or VoiceOver is talking
+            guard !back, !voiceOverTalking || readerUsesCoexist || activityIn else {   // restarted, or VoiceOver is talking
                 note("TurnOver ended; \(back ? "it is back (a restart)" : "VoiceOver is on"): nothing to do"); return
             }
             // The Mac asleep or locked (the lid closed): no sound device and nobody listening, and a start now stalled on
@@ -175,7 +188,7 @@ final class Key {
                 lastRescue = Date()
                 note("TurnOver stopped with VoiceOver off; starting it again")
                 bell.play([784, 1175])
-                voice.say(String(localized: "TurnOver stopped unexpectedly. Restarting it.", comment: "TurnOver Key: TurnOver crashed"))
+                voice.say(String(localized: "TurnOver stopped unexpectedly. Restarting it.", comment: "TurnOver Key: TurnOver crashed"), emergency: true)
                 let cfg = NSWorkspace.OpenConfiguration()
                 cfg.activates = false
                 cfg.arguments = ["--announced"]
@@ -183,7 +196,7 @@ final class Key {
             } else {
                 note("TurnOver stopped again within a minute; not restarting now; tried again when the Mac is next woken or unlocked")
                 gaveUp = true
-                voice.say(String(localized: "TurnOver has stopped again. Press Command Control Period to start it; if VoiceOver is silent in an app, press it again.", comment: "TurnOver Key: TurnOver crashed twice"))
+                voice.say(String(localized: "TurnOver has stopped again. Press Command Control Period to start it; if VoiceOver is silent in an app, press it again.", comment: "TurnOver Key: TurnOver crashed twice"), emergency: true)
             }
         } }
     }
@@ -225,31 +238,43 @@ final class Key {
             NSWorkspace.shared.openApplication(at: readerApp(), configuration: cfg) { _, _ in }
         } }
     }
-    func pressed() {
+    func pressed(at time: TimeInterval) {
         let running = NSRunningApplication.runningApplications(withBundleIdentifier: readerID)
         if let app = running.first {
-            // Coexisting (experimental, 16 Oct 2026): TurnOver stays running and turns itself off and on. Asked through
-            // its control channel (TurnOverControl), off the main thread; it answers at once. One that doesn't (stuck,
-            // or older) is quit.
-            let coexist = (CFPreferencesCopyAppValue("coexist" as CFString, readerID as CFString) as? Bool) ?? false
-            if coexist {
+            // In TurnOver's own window ask the signed reader before toggling or
+            // quitting. A timeout during practice is never permission to quit.
+            if app.isActive || NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier {
                 DispatchQueue.global(qos: .userInitiated).async {
-                    let answered = ControlClient.send(["op": "toggle"], folder: "TurnOver", waitFor: 1.0).answer?["op"] as? String == "ack"
+                    let answer = ControlClient.send(["op": "practicePeriod", "time": time], folder: "TurnOver", waitFor: 1).answer?["op"] as? String
                     DispatchQueue.main.async { MainActor.assumeIsolated {
-                        if answered { self.note("TurnOver toggled by Command+Control+Period (still running)"); return }
-                        self.quitReader(app)
+                        guard answer == "pass", !app.isTerminated else { return }
+                        self.toggleOrQuit(app)
                     } }
                 }
                 return
             }
-            // Quit, as before CoExist: TurnOver no longer stays running while off (CoExist removed, 24 Oct 2026). Once
-            // the hand is off the keys: the hot key fires as the key goes down, and TurnOver's hand-back, posting
-            // VoiceOver's shortcut while Command and Control were still held, sent Command Control plus that shortcut,
-            // so VoiceOver never came on (the maintainer's Mac, 25 Oct 2026). Up to a second and a half, then anyway.
-            quitWhenKeysAreUp(app)
+            toggleOrQuit(app)
+        } else { start() }
+    }
+    private func toggleOrQuit(_ app: NSRunningApplication) {
+        // Coexisting (experimental, 16 Oct 2026): TurnOver stays running and turns itself off and on. Asked through
+        // its control channel (TurnOverControl), off the main thread; it answers at once. One that doesn't (stuck,
+        // or older) is quit.
+        if readerUsesCoexist {
+            DispatchQueue.global(qos: .userInitiated).async {
+                let answered = ControlClient.send(["op": "toggle"], folder: "TurnOver", waitFor: 1.0).answer?["op"] as? String == "ack"
+                DispatchQueue.main.async { MainActor.assumeIsolated {
+                    if answered { self.note("TurnOver toggled by Command+Control+Period (still running)"); return }
+                    self.quitReader(app)
+                } }
+            }
             return
         }
-        start()
+        // Quit, as before CoExist: TurnOver no longer stays running while off (CoExist removed, 24 Oct 2026). Once
+        // the hand is off the keys: the hot key fires as the key goes down, and TurnOver's hand-back, posting
+        // VoiceOver's shortcut while Command and Control were still held, sent Command Control plus that shortcut,
+        // so VoiceOver never came on (the maintainer's Mac, 25 Oct 2026). Up to a second and a half, then anyway.
+        quitWhenKeysAreUp(app)
     }
     /// TurnOver's record of the Activity it put into VoiceOver's settings in builds before 18 Oct 2026, still there.
     private func oldActivityInstalled() -> Bool {

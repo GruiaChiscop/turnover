@@ -1,15 +1,12 @@
 # TurnOver
 
-A screen reader for the Mac.
+A free, open-source screen reader for the Mac, designed to work alongside VoiceOver.
 
-Free and open source, made in spare time. If it helps you, [tip on Ko-fi](https://ko-fi.com/oliverkennett), no account
-needed. GitHub Sponsors is coming.
+TurnOver handles reading and navigation in your apps while VoiceOver can speak in your usual voice.
+You can switch the reader for the app in front and TurnOver remembers your choice.
 
-TurnOver is a full screen reader: it reads every app, with its own voice and the keys you already know, VoiceOver's,
-NVDA's or JAWS's. While it is on, VoiceOver is off; it turns VoiceOver off as it starts and back on as it quits, so
-you are never without speech. Command Control Period starts and quits it, if you want VoiceOver for something.
-
-Word was the reason it exists: writing in Microsoft Word on a Mac, with a screen reader that keeps up.
+TurnOver started with writing in Microsoft Word. VoiceOver shortcuts are the default. NVDA Keys and JAWS Keys
+are available as optional plugins. Laptop and full-size keyboards work with all three styles.
 
 ## The deal: a spare-time project
 
@@ -39,15 +36,16 @@ apps, the keyboard styles and troubleshooting.
 
 The two keys to remember:
 
-- **Command Control Comma** is the way in to everything: then M for the menu, S for settings, T to switch the app in
-  front between TurnOver and VoiceOver, H for help. Any other key lists the letters.
+- Press **Command Control Comma**, then M for the menu, J for JAWS keys, V for VoiceOver keys, or N for NVDA keys.
+  T switches the reader for this app, H opens the guides and C copies the last thing TurnOver said.
+  Choose Settings in the menu to open the Settings window. Press Command Control Comma, then Down Arrow to browse the commands.
 - **Command Control Period** turns TurnOver off and on, from anywhere.
 
 ## Reporting a problem
 
 Use the [issue form](../../issues/new/choose). Say what you were doing, what happened and what you expected. TurnOver's
-menu has Send feedback, which saves a report you can attach; the log never keeps what you type, and you choose whether
-it keeps what was read.
+menu has Send feedback under Tools, where you can mark a problem or save a report to attach. The log never keeps what
+you type, and you can choose whether the report includes what was read.
 
 ## Building it yourself
 
@@ -88,16 +86,17 @@ app without speaking; TESTING.md has the rest.
 
 ## Where TurnOver stands
 
-TurnOver is a **full replacement for VoiceOver**, from the first launch: one reader speaks at a time, as on every other
-platform. It began as a reader that ran alongside VoiceOver (CoExist), and that went on 24 October 2026: it was
-clever, but it confused things (discussion 46). You are still never without speech: VoiceOver comes back when TurnOver
-quits, and if TurnOver hangs. Switching between the two is one key, and how often you do it is up to you.
+The next release uses **CoExist** by default for new installations on macOS 14.2 or later. TurnOver handles
+ordinary apps. VoiceOver handles System Settings, VoiceOver Utility, the login and lock screens, and macOS
+security prompts TurnOver recognizes. When TurnOver reads, it uses VoiceOver's speech and follows its voice and
+language settings. TurnOver can speak on its own if VoiceOver speech is unavailable. Updating keeps your existing
+setup and app choices.
 
-TurnOver has its own settings (the Settings window, Command Control Comma then S). "Copy VoiceOver settings" is a
-one-time import of your voice, rate, pitch, verbosity and typing echo, so a new user starts where they were; it is not
-how settings are meant to be managed.
+Press Command Control M to open the TurnOver menu. Choose Tools, then Open VoiceOver Voice Settings to change
+the voice. Press Command Control Slash to hand the app in front to VoiceOver or give it back to TurnOver.
 
-The plans in docs/ say which decisions are settled and which are open; docs/DECISIONS.md has this one.
+The [roadmap](PUBLIC-ROADMAP.md) covers keyboard styles, the plugin library and planned work.
+See the [project decisions](docs/DECISIONS.md) for the reader defaults and upgrade policy.
 
 ## Finding your way around the code
 
@@ -119,7 +118,7 @@ record and test boundaries.
   TurnOver work better with that app, from first look to pull request.
 - [MODULE-GUIDE.md](MODULE-GUIDE.md): writing an app module, from claiming the app to a pull request; and asking for a
   building block when the module needs something from the core.
-- [PLUGIN-GUIDE.md](PLUGIN-GUIDE.md): plugins, the reading rules and keys for an app, written as data.
+- [Plugin guide](PLUGIN-GUIDE.md) for app profiles written as data, including a recorded TextEdit exercise.
 
 The design borrows NVDA's object model (objects, text ranges, app modules, global plugins) and VoiceOver's keys. It
 contains no code from either; see [NOTICE.md](NOTICE.md).

@@ -4,9 +4,41 @@ This is the whole format for TurnOver plugins. It is written for people and for 
 most people will use to make plugins. If you are an AI: read this, then BRIEF.md in the brief folder,
 and follow the steps there.
 
-A plugin makes one application work better with TurnOver, a screen reader for the Mac. Today a plugin
-is an **app profile**: two JSON files, no code. Profiles cannot run programs, read files, use the
-internet, or touch any application other than the ones they name. That is deliberate.
+A plugin can make an application work better with TurnOver, a screen reader for the Mac. An **app profile**
+uses two JSON files to describe reading rules, labels and keys. Profiles can act only in the apps they name.
+The format and developer tools are in the public source. Public submissions are paused.
+
+## Try an app profile with TextEdit
+
+This exercise uses a recorded TextEdit window. It runs without installing the profile or opening TextEdit.
+Follow the [developer build instructions](README.md#building-it-yourself) to get `turnover-plugin` and the
+replay library beside it. Run the commands from the TurnOver source folder.
+
+1. Copy the sample to a temporary folder and run its two checks.
+
+   ```sh
+   export PATH="$HOME/Library/Developer/TurnOver/build/release:$PATH"
+   example=$(mktemp -d)
+   cp -R Tests/Plugins/sample-textedit/. "$example/"
+   turnover-plugin test "$example"
+   ```
+
+2. In `profile.json` in the temporary folder, change the label “Document icon” to “Text file”. Run the test again.
+
+   ```sh
+   turnover-plugin test "$example"
+   ```
+
+3. Check the result. The icon check fails because TurnOver now prepares “Text file, button”. The editor
+   check still passes with “edit”.
+4. In `tests/expect.json` in the temporary folder, replace both occurrences of “Document icon” with “Text file”.
+   Run the test again. Both checks should pass.
+
+   ```sh
+   turnover-plugin test "$example"
+   ```
+
+The exercise checks the words TurnOver prepares. Try your own label in the live app to check how it sounds.
 
 ## The folder
 
@@ -429,28 +461,39 @@ says each one in words before installing ("TurnOver Shift P sends Command Delete
 plugin that can quit, delete, remove or send needs a second confirmation: choose "Install a plugin
 from the clipboard" again within 20 seconds, or `turnover-plugin install --confirm`.
 
-## Sharing
+## Library status
 
-A plugin is its folder. Share the folder; whoever installs it uses `turnover-plugin install`.
+The plugin library offers NVDA Keys and JAWS Keys offline. Both are optional data packages in the
+signed app. Open Plugins, then Plugin library to install one. Choose Use to change styles.
+Laptop and full-size layouts work with every style. Find Keyboard layout under Tools when using VoiceOver
+speech, or under Keys in the full menu.
 
-The plugin library (TurnOver menu, Plugins, Plugin library) lists plugins that passed every check, signed by
-TurnOver, each with what it can do said before it installs. Every plugin in it can be read in full at
-github.com/TurnOver-For-Mac/turnover-plugins.
+The source packages live in `plugins/nvda-keys` and `plugins/jaws-keys`. The build generates the reader's
+key tables and expected file digests from these packages. The two keyboard IDs and their
+`provides` values are reserved. Only a matching install from the library enables a new style
+selection. A folder install cannot register arbitrary global keyboard hooks. Existing saved
+styles continue to work after an upgrade. For app-specific shortcuts use the profile rules above.
 
-Library ZIPs may contain at most **256 entries**, including directory entries, and **16 MiB (16,777,216 bytes)**
-of uncompressed content in total. The installer counts the actual decompressed bytes before extracting files;
-the compressed download size and the ZIP's stated sizes do not establish this limit. Keep profiles and sample
-fixtures within these limits. Archives with encrypted entries (even with an empty password), unsafe paths,
-symbolic links, unreadable content or failed checks are refused, and their temporary files are removed. Archive
-inspection also limits each listing to 1 MiB and each inspection or extraction command to 30 seconds.
+Under **Plugin library**, **Browse plugins** loads the signed catalogue when a listing is published.
+Public submissions to the [plugin catalogue repository](https://github.com/TurnOver-For-Mac/turnover-plugins)
+are paused. The [submission guide](https://github.com/TurnOver-For-Mac/turnover-plugins/blob/main/CONTRIBUTING.md)
+covers review, authorship and the listing check. Only maintainers assign a level. You can share an independent
+profile as a folder and install it through the Plugins menu or with `turnover-plugin install`.
 
-Keep plugin content in ordinary files. Finder ZIPs are supported, but macOS metadata is unpacked as AppleDouble
-sidecar files rather than restored as Finder attributes or resource forks.
+A library profile contains exactly two regular files, `manifest.json` and `profile.json`. Its ZIP is limited to 4 MiB.
+The downloader verifies the signed list, expiry, sequence, size, checksum, app scope, abilities and listing policy.
+A matching receipt and unmodified files are required for an update or withdrawal. An update must have a higher
+version and the same owner. Profile downloads cannot include scripts, special features or keyboard maps.
+
+Natural Voices is the single supported official speech provider. It uses its own GitHub release asset and checks
+for the signed host app, extension and helper. It never goes in a profile folder. Only the user's explicit choice
+installs the companion app. VoiceOver remains responsible for voice and language selection.
 
 ## Scripts
 
 A plugin that needs to make a decision, rather than only name, key or watch things, can have one script, `main.js`,
-in JavaScript (15 Nov 2026). It is off unless the `pluginScripts` setting is switched on
+in JavaScript. See the separate [plugin scripts proposal](https://github.com/TurnOver-For-Mac/turnover/pull/321).
+Scripts are off unless the `pluginScripts` setting is switched on
 (`defaults write com.turnover.reader pluginScripts -bool true`, then restart TurnOver); until then every script is
 ignored and plugins stay data. A script runs in a separate sandboxed program with no files, no network and no other
 programs, asks TurnOver for what it needs, and runs only after the user has approved it on their own Mac, having

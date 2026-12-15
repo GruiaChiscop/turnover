@@ -5,35 +5,47 @@ for. Requests are weighed, not queued, and there are no dates or promises: thing
 sooner if someone sends a fix. To ask for something, use the idea form on GitHub (Send feedback in the TurnOver menu
 opens it).
 
-TurnOver is a second choice beside VoiceOver: while it is on, it reads everything, password fields and macOS's own
-prompts included, and VoiceOver is off; turn it off and VoiceOver is back. Command Control Shift T keeps the app in front with VoiceOver, or gives it back. There are keyboard styles for VoiceOver's keys and NVDA's, with Narrator's and JAWS's on the way.
+## TurnOver alongside VoiceOver
 
-## Plugins: coming back, in the open
+The next release defaults to CoExist on new installations on macOS 14.2 or later. TurnOver handles reading
+and navigation in ordinary apps using your VoiceOver voice and language settings. VoiceOver handles System Settings,
+VoiceOver Utility, the login and lock screens, and macOS security prompts TurnOver recognizes. TurnOver can use its
+own speech when VoiceOver speech is unavailable. Updating keeps your existing setup and app choices.
+Command Control Slash switches the app in front between readers and remembers the choice.
 
-Plugins are the reading rules, keys and labels for an app, written as data. They were parked while TurnOver was
-closed, because a way to load other people's rules into a screen reader needs care. In the open, plugins arrive as
-pull requests to the repository, where anyone can read them and they are reviewed before they ship with TurnOver.
-PLUGIN-GUIDE.md says how to write one.
+## Keyboard styles
+
+VoiceOver shortcuts are the default. NVDA Keys and JAWS Keys are optional plugins you can install offline.
+Laptop and full-size keyboard layouts are part of TurnOver and work with all styles.
+
+## App profiles and the plugin library
+
+An app profile can supply reading rules, keys and labels as data. The public source includes a profile format,
+developer tools and a TextEdit example. The installer supports a signed catalogue. Public submissions are paused
+while the project works out how to review and distribute profiles.
+
+The [recorded TextEdit exercise](https://github.com/TurnOver-For-Mac/turnover/blob/main/PLUGIN-GUIDE.md#try-an-app-profile-with-textedit)
+walks through changing a label and testing it locally.
+Sandboxed plugin scripts are an opt-in development feature. The separate
+[plugin scripts proposal](https://github.com/TurnOver-For-Mac/turnover/pull/321) is under review.
 
 ## Next
 
 - **Trackpad parity.** The trackpad already drives TurnOver in its apps. Next, every gesture behaving as it should for
   your keyboard style: VoiceOver's Trackpad Commander in the Mac style, NVDA's touch gestures in the Windows style.
 - **Apple's own apps, one at a time.** Pages and Numbers first, then Preview, Photos, Calendar, Contacts, Reminders
-  and Keynote, and on through the rest. Finder and System Settings come last, and only where VoiceOver falls short.
+  and Keynote, and on through the rest. Finder comes later. System Settings stays with VoiceOver.
 
 ## Soon
 
-- **A key mapping manager** in the Settings window: every command by category with its keys; add, change or remove
+- **A key mapping manager**: every command by category with its keys; add, change or remove
   keys; clashes with VoiceOver's or NVDA's keys pointed out; hybrids of the styles, saved as profiles; a quick switch
   between profiles, or a profile that comes on by itself for an app, as VoiceOver's Activities do.
 - **A verbosity manager**: the order in which an item's pieces are said, and which are said at all, set per app.
   In Mail, for example, subject first, then sender, then the time, or any order you like; the same for lists in
   other apps.
-- **Your VoiceOver scripts, on keys.** AppleScripts written for VoiceOver ("tell application VoiceOver to output")
-  run as they are with TurnOver speaking, and each can go on a key, as with VoiceOver's Keyboard Commander.
-- **Voices.** A tidy list (the voices for your languages, best quality first), and changing voice, rate and pitch on
-  the fly with VoiceOver's or NVDA's own keys.
+- **VoiceOver AppleScripts on keys.** Running existing VoiceOver AppleScripts from a shortcut is a separate
+  request from the plugin scripts proposal.
 - **Sounds one by one.** Each of TurnOver's sounds on or off, or your own; positional sound with an off switch.
 - **The rotor in text:** moving by formatting (bold, italic), sentence, line and paragraph.
 - **Tables in TextEdit:** moving cell by cell with the keys.
@@ -61,12 +73,3 @@ PLUGIN-GUIDE.md says how to write one.
 - **Microsoft Excel:** row and column announcements as you move.
 - **iPhone Mirroring.**
 - **Music, TV and Podcasts:** more beyond what TurnOver reads now.
-
-## In build 20
-
-- VoiceOver stays on alongside TurnOver, silenced only where TurnOver reads, and it handles every security window.
-- Command Control Comma is the way in to everything: M for the menu, S for the Settings window, T to switch an app
-  between TurnOver and VoiceOver. Command Control Period turns TurnOver off and on.
-- The Settings window, with every setting; one Quick Nav shared with VoiceOver; spelling corrections in any edit box;
-  Direct mode for games and apps that speak for themselves; apps can ask to speak through TurnOver; Kindle; Outlook
-  without a plugin; the Privacy and security guide.

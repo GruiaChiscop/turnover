@@ -43,7 +43,8 @@ enum HandOver {
     /// is reading already. Said in the log as `why`. (A code review, 25 Oct 2026: the flag alone left both readers off.)
     /// `waitUpTo`: seconds to wait for VoiceOver's process after opening it, for a caller about to exit (the quit), so
     /// TurnOver doesn't go before VoiceOver has come (the same review). Polled, as turnVoiceOverOn waits.
-    nonisolated static func bringVoiceOverBack(_ why: String, waitUpTo: Double = 0) {
+    nonisolated static func bringVoiceOverBack(_ why: String, waitUpTo: Double = 0,
+                                              mayFallback: (@MainActor () -> Bool)? = nil) {
         if voiceOverReading { return }
         // A caller that waits (the quit), with VoiceOver wholly off: its shortcut, which brings it in about a tenth of
         // a second. Opened as an app it took ten, and every quit left that long with no reader (VoiceOverStart,
@@ -71,7 +72,8 @@ enum HandOver {
         // Otherwise opened, not toggled, whichever way the flag stands: the shortcut can stop working (turnVoiceOverOn),
         // with the flag on but VoiceOver gone the toggle would turn the flag off, and a caller that doesn't wait
         // (the watchdog, a failure) may be gone before a second step could run.
-        Log.info("\(why): \(NSWorkspace.shared.isVoiceOverEnabled ? "VoiceOver's flag is on but it isn't running" : "VoiceOver off"); opening VoiceOver")
+        // Includes the emergency watchdog path. Diagnostic I/O cannot gate the request.
+        DispatchQueue.global(qos: .utility).async { Log.info("\(why): opening VoiceOver") }
         let mine = newChoice()
         noteOwnStart()   // its arrival, even in the next TurnOver, is no pin by hand (18 Nov 2026)
         openVoiceOver(why)
@@ -79,16 +81,26 @@ enum HandOver {
         // a slow start isn't toggled back off (a code review, 25 Oct 2026). Waited for here when asked, else later.
         // And only if no newer choice of reader came meanwhile: the user turning VoiceOver off in those seconds must not
         // find it turned back on (the same review).
-        func fallBack() {
+        @Sendable func fallBack() {
             guard choice.value == mine, !NSWorkspace.shared.isVoiceOverEnabled, !voiceOverRunning else { return }
-            Log.error("\(why): VoiceOver.app didn't bring VoiceOver; its shortcut")
             postToggle()
+            Log.error("\(why): VoiceOver.app didn't bring VoiceOver; its shortcut")
         }
         if waitUpTo > 0 {
             let end = Date().addingTimeInterval(waitUpTo)
             while Date() < end, !voiceOverReading { usleep(100_000) }
             Log.info("\(why): VoiceOver \(voiceOverReading ? "reading" : "still not reading after \(waitUpTo) s")")
             if !voiceOverReading { fallBack() }
+        } else if let mayFallback {
+            // 10 Dec 2026, the CoExist audit review: suspension's fallback still needs the current foreground decision.
+            onMain(after: 3) {
+                let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
+                guard mayFallback() else { return }
+                DispatchQueue.global(qos: .userInitiated).async {
+                    guard NSWorkspace.shared.frontmostApplication?.processIdentifier == front else { return }
+                    fallBack()
+                }
+            }
         } else {
             DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 3) { fallBack() }
         }

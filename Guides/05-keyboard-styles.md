@@ -1,8 +1,20 @@
 # Keyboard styles
 
-TurnOver speaks three screen readers' keys. Press Command Control Comma, then K, until you hear the one you want; the
-TurnOver menu, Settings, Keyboard, and the Settings window offer the same choice. The style changes which keys you
-press, never what TurnOver can do.
+VoiceOver keys are built in. TurnOver works with laptop and full-size keyboards and keeps your current choice when you update.
+To use a number pad, open **Tools** in the TurnOver menu and set **Keyboard layout** to **Full-size**. On older setups, look under **Keys**. This choice is available with every style.
+
+To try another set of keys, you can install either plugin offline.
+
+1. Press **Command Control M**.
+2. Choose **Plugins**. On older setups, find it under **Tools**.
+3. Choose **Plugin library**.
+4. Choose **NVDA Keys** or **JAWS Keys**.
+5. Choose **Install** for that plugin. Your current keys still work.
+6. Choose **Use NVDA keys** or **Use JAWS keys** when you are ready to switch.
+
+To return to VoiceOver keys, press **Command Control Comma**, then **V**. After installing a plugin, use the same
+shortcut followed by **N** for NVDA or **J** for JAWS. Removing the active plugin through **Plugins** restores VoiceOver keys.
+While using a plugin's keys, open that plugin under **Plugins** and choose **NVDA shortcuts** or **JAWS shortcuts** to see what works in the current app.
 
 ## VoiceOver keys (the Mac style)
 
@@ -35,7 +47,7 @@ Page Down change the speed for that say all. Every other key is NVDA's.
 
 ## On a Mac keyboard
 
-- **Insert doesn't exist**, so every Insert, NVDA or JAWS key chord becomes Caps Lock.
+- **The reader key is usually Caps Lock.** You can also configure Insert on a keyboard that has it. In Desktop layout, keypad 0 can act as the reader key in keypad command mode.
 - **The Mac's own shortcuts win.** Where a Windows reader's key collides with a Mac shortcut (Command Comma opens
   every app's settings, Command Period cancels), the reader's command sits on a second key, listed on its page.
 - **Windows' Control is often the Mac's Command** for app shortcuts: copy, find, new tab. In screen reader chords it
@@ -43,9 +55,11 @@ Page Down change the speed for that say all. Every other key is NVDA's.
 - **Home, End, Page Up and Page Down** are Fn with the arrows on a laptop keyboard. F1 to F12 need Fn unless the Mac
   is set to use them as standard function keys.
 
+For shortcuts that work while VoiceOver reads a CoExist app, see [NVDA and JAWS keys where VoiceOver reads](coexist.html).
+
 ## In every style
 
 - TurnOver's own commands behind Command Control Comma never change with the style.
-- Keyboard help (the TurnOver menu, Keys) says what any key does without doing it.
+- Keyboard help says what any key does without doing it. Press **VO K** with VoiceOver keys or **Caps Lock 1** with NVDA or JAWS keys.
 - Command Control Comma, then Slash, lists every key that works where you are.
-- Your own keys (the TurnOver menu, Keys, My own keys) sit on top of any style.
+- Saved custom keys work in every style. In the TurnOver menu, **Tools**, then **My own keys** lets you change or remove them if you have any. On older setups, look under **Keys**.

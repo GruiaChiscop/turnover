@@ -75,6 +75,90 @@ func safariPageHostTests() {
         AXHandler.isSafariPageHostBetweenPages(AXReplay.element(id), pid: pid, now: now)
     }
 
+    for settledFocus in [41, 40] {
+        test("Safari typing: a page focus report waits for confirmation (settled on \(settledFocus == 41 ? "field" : "page"))") {
+            let savedFocus = API.focusObject, savedAncestors = API.focusAncestors, savedPage = API.focusTreeInterceptor
+            let savedBundle = ProfileStore.shared.replayBundle
+            let savedKey = InputManager.lastKeyGesture, savedKeyAt = InputManager.lastKeyDownAt
+            let savedPid = AXHandler.shared.activePid, savedReads = AXReplay.reads
+            AXReplay.load(.init(app: "Public Safari typing sample", bundle: "test.safari-typing", recorded: "synthetic",
+                                root: 40, application: 42, focus: settledFocus, nodes: [
+                .init(id: 40, attrs: ["AXRole": .string("AXWebArea"), "AXURL": .url("https://example.com/edit"), "AXChildren": .elements([41])]),
+                .init(id: 41, attrs: ["AXRole": .string("AXTextArea"), "AXTitle": .string("Message"), "AXValue": .string("Sample"),
+                                      "AXParent": .element(40), "AXFocused": .bool(false)]),
+                .init(id: 42, attrs: ["AXRole": .string("AXApplication"), "AXFocusedUIElement": .element(settledFocus)]),
+            ]))
+            defer {
+                API.setFocusObject(savedFocus, ancestors: savedAncestors, interceptor: savedPage)
+                ProfileStore.shared.replayBundle = savedBundle
+                InputManager.lastKeyGesture = savedKey
+                InputManager.lastKeyDownAt = savedKeyAt
+                AXHandler.shared.activePid = savedPid
+                AXReplay.reads = savedReads
+                AXReplay.unload()
+            }
+            let root = AXReplay.element(40)
+            let handler = AXHandler.shared
+            handler.activePid = root.pid
+            ProfileStore.shared.replayBundle = "com.apple.Safari"
+            let field = ObjectFactory.make(AXReplay.element(41))
+            let page = BrowseModeDocument(webArea: root)
+            waitForBuffer(page.buffer)
+            API.setFocusObject(field, ancestors: [], interceptor: page)
+            page.passThrough = true
+            InputManager.lastKeyDownAt = Date()
+            InputManager.lastKeyGesture = KeyboardGesture(identifier: "kb:tab")
+            check(!handler.settleSafariFocusWhileTyping(root, pid: root.pid), "Tab does not defer a focus move")
+            InputManager.lastKeyGesture = KeyboardGesture(identifier: "kb:a")
+            AXReplay.reads = []
+            check(handler.settleSafariFocusWhileTyping(root, pid: root.pid), "the root report during typing is held")
+            check(API.focusObject === field && page.passThrough, "typing can continue in the current field")
+            waitUntil { AXReplay.reads?.contains(where: { $0.attribute == "AXFocusedUIElement" }) == true }
+            check(AXReplay.reads?.contains(where: { $0.attribute == "AXFocusedUIElement" }) == true, "Safari is asked where focus settled")
+            expect(AXReplay.id(of: API.focusObject?.element), settledFocus, "a real focus move is followed and a bounce keeps the editor")
+            if settledFocus == 41 { check(API.focusObject === field && page.passThrough, "the editor never gains focus a second time") }
+        }
+    }
+
+    test("web focus: reports coalesce only for the same process, page generation and element") {
+        AXReplay.load(.init(app: "Public tabs", bundle: "test.focus-tabs", recorded: "synthetic", root: 0, application: nil, focus: 0, nodes: [
+            .init(id: 0, attrs: ["AXRole": .string("AXWebArea")]), .init(id: 1, attrs: ["AXRole": .string("AXWebArea")]),
+        ]))
+        defer { AXReplay.unload() }
+        let tabA = NSObject(), tabB = NSObject(), first = Date()
+        @MainActor func report(_ target: Int, _ pid: pid_t, _ document: NSObject, generation: Int = 1, at: TimeInterval) -> AXHandler.WebFocusReport {
+            AXHandler.WebFocusReport(pid: pid, document: ObjectIdentifier(document), generation: generation,
+                                     target: AXReplay.element(target), at: first.addingTimeInterval(at))
+        }
+        let a = report(0, 42, tabA, at: 0)
+        check(report(0, 42, tabA, at: 0.1).repeats(a), "an actual repeat within the burst is coalesced")
+        check(!report(0, 42, tabA, at: 0.1).repeats(report(0, 41, tabA, at: 0)), "a background report cannot discard foreground focus")
+        check(!report(1, 42, tabA, at: 0.08).repeats(a), "equal timing in two web areas never conflates them")
+        check(!report(0, 42, tabB, at: 0.1).repeats(a), "another tab's document never reuses the suppression")
+        check(!report(0, 42, tabA, generation: 2, at: 0.1).repeats(a), "an updated document never reuses the suppression")
+    }
+
+    test("document navigation checks: a newer focused document gets its check once without later events") {
+        AXReplay.load(.init(app: "Public documents", bundle: "test.navigation-check", recorded: "synthetic", root: 0, application: nil, focus: 0, nodes: [
+            .init(id: 0, attrs: ["AXRole": .string("AXWebArea"), "AXURL": .url("about:blank")]),
+            .init(id: 1, attrs: ["AXRole": .string("AXWebArea"), "AXURL": .url("about:blank")]),
+        ]))
+        let a = BrowseModeDocument(webArea: AXReplay.element(0)), b = BrowseModeDocument(webArea: AXReplay.element(1))
+        let saved = (API.focusObject, API.focusAncestors, API.focusTreeInterceptor)
+        defer { API.setFocusObject(saved.0, ancestors: saved.1, interceptor: saved.2); AXReplay.unload() }
+        waitForBuffer(a.buffer); waitForBuffer(b.buffer)
+        var checked: [Int] = []
+        let handler = AXHandler.shared
+        API.setFocusObject(ObjectFactory.make(a.webArea), ancestors: [], interceptor: a)
+        handler.scheduleNavigationCheck(for: a, delay: 0.06) { _ in checked.append(0) }
+        API.setFocusObject(ObjectFactory.make(b.webArea), ancestors: [], interceptor: b)
+        handler.scheduleNavigationCheck(for: b, delay: 0.02) { _ in checked.append(1) }
+        handler.scheduleNavigationCheck(for: b, delay: 0.03) { _ in checked.append(1) }
+        waitUntil { !checked.isEmpty }
+        RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        expect(checked, [1], "the old document neither steals the timer nor publishes a check")
+    }
+
     test("Safari's page host is set aside only just after VO Space or Return on a link, in that window, outside pages and sheets") {
         withSafari(appFocus: 2) { pid in
             check(isHost(2, pid), "after VO Space on a link, the nameless group outside the page is the page host")

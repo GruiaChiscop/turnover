@@ -5,22 +5,23 @@ fixes code that is not live. Each has a date and a reason. To reopen one, open a
 
 ## Settled
 
-- **One reader at a time** (24 Oct 2026, replacing "VoiceOver stays on" of 16 Oct). While TurnOver is on it reads
-  everything, password fields and macOS's own prompts included, and VoiceOver is off; VoiceOver comes back when
-  TurnOver quits or hangs, so a blind person is never without speech. CoExist, VoiceOver kept running and silenced by
-  a sound tap, is an experiment, off unless turned on (28 Oct 2026). The README says the rest under Where TurnOver
-  stands.
-- **On or off, and that is all** (22 Oct 2026). TurnOver is on or off; VoiceOver is on or off; TurnOver reads
-  everywhere while it is on. No apps labelled for a reader, no switching as apps change, unless the experimental
-  readers-per-app switch is on (Command Control Shift T turns it on when it gives an app to VoiceOver, 7 Nov 2026). The two things that relate the readers are in Settings, Screen reader behaviour:
-  CoExist, and the swap (TurnOver on when VoiceOver goes off, and off when it comes on). Discussion 46 asked the
-  community about the default behind this.
+- **Alongside VoiceOver by default** (10 Dec 2026, revising the 24 Oct decision to use one reader at a time).
+  On new installs on macOS 14.2 or later, CoExist starts on and TurnOver leads in ordinary apps. VoiceOver handles
+  System Settings, VoiceOver Utility, the login and lock screens, and recognized macOS security prompts.
+  TurnOver uses VoiceOver to speak, with local speech available when VoiceOver speech is unavailable.
+  Upgrades retain the existing setup and explicit per-app choices. Older CoExist setups that use their own speech
+  and a populated list of selected apps can still receive newly offered apps once each. An app explicitly given to
+  VoiceOver stays there. Command Control Slash switches the reader for the current app.
+  The earlier CoExist review is in [coexist-review-2026-12-10.md](coexist-review-2026-12-10.md).
+- **TurnOver as the only reader** (22 Oct 2026, applies to older setups with CoExist off).
+  The full Settings window still offers Screen reader behaviour controls for CoExist and the reader swap.
+  TurnOver tries to restore VoiceOver if it quits or hangs. Discussion 46 asked the community about this default.
 - **The keys follow the reader they are named after** (15 Oct 2026). VoiceOver keys do what VoiceOver's do; NVDA keys
   what NVDA's do; JAWS keys what JAWS's do. Where a key clashes with a Mac shortcut, the Mac shortcut wins. A change
   that alters what an existing key does needs a very good reason (CONTRIBUTING.md, Keep what works).
-- **Settings live in the Settings window; the menu holds actions** (21 Oct 2026, NVDA's shape). The menu is This
-  app, Settings, Keys, Tools, Help, Support TurnOver, Quit; Command Control M opens it. A new setting gets a control in
-  the window, never a menu item.
+- **Command Control M opens the TurnOver menu.** With VoiceOver speech enabled, reader assignments are in
+  Apps TurnOver reads, Tools opens VoiceOver's voice settings and Help offers Privacy and permissions. VoiceOver's
+  shortcut help covers the default keys. Older speech setups keep the Settings window and Keys submenu.
 - **TurnOver's own features live on one layer** (Command Control Comma, then a letter) in every style, so a user
   learns one new thing at a time; new direct keys are rare.
 - **App rules go in app modules, not shared code** (PATTERNS.md). A rule that helps one app can silently break
@@ -31,8 +32,9 @@ fixes code that is not live. Each has a date and a reason. To reopen one, open a
   Discussion; small related fixes can share a pull request. One change per pull request made that work impractical.
 - **Design borrowed, code not** (NOTICE.md). The object model and app modules are NVDA's design; the keys are
   VoiceOver's and NVDA's; no code from either is in the tree.
-- **Plugins are data** (20 Oct 2026). Reading rules, labels and keys for an app, written as files; no scripts run
-  from a plugin. The toolkit's sandboxed scripts are not built (docs/PLUGIN-TOOLKIT-PLAN.md).
+- **App profiles are data** (20 Oct 2026). Reading rules, labels and keys are written as files.
+  The developer build includes the profile tool and a separate, opt-in script host. Script distribution
+  remains under discussion in [proposal 321](https://github.com/TurnOver-For-Mac/turnover/pull/321).
 - **Feedback through GitHub** (20 Oct 2026): the issue forms, not email.
 - **Anything found goes on the list** (22 Oct 2026). A problem or a shortcoming noticed anywhere, in a review, a
   thread, a log or a conversation, becomes a GitHub issue with its evidence, unless it is a small contained fix
@@ -54,7 +56,7 @@ Kept in the tree, not live. Each file says so at the top.
   reliable. Kept for a better attempt.
 - **Narrator keys** (Config.swift, Resources/keymaps/narrator.json): the style exists, its table is empty, and K does
   not offer it.
-- **The plugin maker's tool** (`turnover-plugin`, the TurnOverPlugin target): not built into the product.
+- **Public plugin submissions** are paused. Developers can try profiles locally with `turnover-plugin`.
 - **An app explorer and fixture comparison** (docs/APP-RECIPES-PLAN.md): planned, not built.
 
 ## Open

@@ -407,6 +407,31 @@ extension AXHandler {
         return .go(target)
     }
 
+    /// Safari can briefly report the page during an edit and then return to the field. Claude's composer did
+    /// this repeatedly, reannouncing its label and turning letters into browse commands. Check the browser's
+    /// settled focus before a same-page report can end focus mode. Tab and other navigation keys take the usual path.
+    package func settleSafariFocusWhileTyping(_ webArea: AXUIElement, pid: pid_t) -> Bool {
+        guard pid == activePid,
+              Date().timeIntervalSince(InputManager.lastKeyDownAt) < 0.35,
+              InputManager.lastKeyGesture?.isTypingKeyForCaretFocus == true,
+              let document = API.focusTreeInterceptor, document.passThrough,
+              let field = API.focusObject, [.editableText, .searchField, .comboBox, .passwordEdit].contains(field.role),
+              document.webArea.isSame(webArea),
+              BrowseModeDocument.pageOnItsWayBundles.contains(ProfileStore.shared.bundle(of: pid)) else { return false }
+
+        let generation = document.pageGeneration
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.065) { [weak self, weak document, weak field] in
+            guard let self, let document, let field,
+                  activePid == pid, API.focusTreeInterceptor === document, API.focusObject === field,
+                  document.pageGeneration == generation, document.passThrough else { return }
+            let app = AXUIElementCreateApplication(pid)
+            AXUIElementSetMessagingTimeout(app, 0.08)
+            guard let actual = app.element(kAXFocusedUIElementAttribute), !actual.isSame(field.element) else { return }
+            focusChanged(actual, pid: pid)
+        }
+        return true
+    }
+
     /// Two references to one control: the same role, the same frame.
     nonisolated static func sameControl(_ a: AXUIElement, _ b: AXUIElement) -> Bool {
         let names = [kAXRoleAttribute, kAXPositionAttribute, kAXSizeAttribute]
@@ -422,7 +447,8 @@ extension AXHandler {
     func ruleReportedTwice(_ target: AXUIElement, _ pid: pid_t, _ element: AXUIElement) -> FocusVerdict {
         // (SwiftUI hands over two references for one control: System Settings' switches were each read twice,
         // 10 Oct 2026. The same role in the same place on screen is the same control.)
-        if let (last, at) = lastGainFocus, Date().timeIntervalSince(at) < 0.5, last.isSame(target) || Self.sameControl(last, target) {
+        if let (last, at, origin) = lastGainFocus, origin == pid, Date().timeIntervalSince(at) < 0.5,
+           last.isSame(target) || (target.role != "AXWebArea" && Self.sameControl(last, target)) {
             Log.debug("focus reported twice for the same element; ignored")
             return .ignore
         }
@@ -865,7 +891,7 @@ extension AXHandler {
             lastEntered = (a.element, Date())
             EventHandler.queue(Event(.focusEntered, a))
         }
-        lastGainFocus = (target, Date())
+        lastGainFocus = (target, Date(), pid)
         // Into a document from outside it (another app, the window around the page): its focus event is told, as NVDA's
         // tree interceptor is (_enteringFromOutside).
         interceptor?.focusFromOutside = fromOutside

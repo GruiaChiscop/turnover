@@ -33,63 +33,11 @@ final class TurnOverApp {
     private var announcedAtLaunch = CommandLine.arguments.contains("--announced")
     private let launchedAt = Date()
 
-    init() throws {
-        Config.persists = true   // TurnOver itself: the only process that writes the settings
-        // A write to a helper that has died (Kokoro, a plugin brief, any pipe) returns an error instead of ending
-        // TurnOver silently, which is SIGPIPE's default (code review, 13 Oct).
-        signal(SIGPIPE, SIG_IGN)
-        // A start that never finishes (17 Oct 2026: five silent hours) ends itself; the Key helper starts TurnOver again.
-        let startDeadline = Thread {
-            Thread.sleep(forTimeInterval: 20)
-            if !Core.started {
-                Log.error("start: stalled for 20 s at \(Core.startStep); ending so the Key helper can start TurnOver again")
-                // Three stalled starts in five minutes is a fault that will not clear by itself: say so with the
-                // system's voice and stop restarting (a code review on 17 Oct 2026: a silent restart loop).
-                let url = AppPaths.file("start-stalls.txt")
-                var stalls = ((try? String(contentsOf: url, encoding: .utf8)) ?? "").split(separator: "\n").compactMap { Double($0) }.filter { Date().timeIntervalSince1970 - $0 < 300 }
-                stalls.append(Date().timeIntervalSince1970)
-                try? stalls.map { String($0) }.joined(separator: "\n").write(to: url, atomically: true, encoding: .utf8)
-                if stalls.count >= 3 {
-                    Watchdog.sayOutside(String(localized: "TurnOver cannot start: it stops at \(String(describing: Core.startStep)) every time. VoiceOver reads every app once TurnOver's Activity is removed: open VoiceOver Utility, Activities, and delete TurnOver.", comment: "TurnOver failed to start: %@ is where it stopped (in English)"))
-                    Thread.sleep(forTimeInterval: 12)
-                    exit(4)
-                }
-                Watchdog.sayOutside(String(localized: "TurnOver is not starting; trying again.", comment: "Spoken message"))
-                exit(3)
-            }
-        }
-        startDeadline.name = "turnover.start-deadline"
-        startDeadline.start()
-        try Core.start()
-        BuiltInModules.register()   // the app modules live in TurnOverCore (so the probes see them too, 8 Oct 2026)
-        // Apps with a module of their own are slow by nature and TurnOver is built round it: no drip rest for them
-        // (AXHealth, the slow drip). Asked off the main thread, only for a slow question.
-        let ownModules = Set(AppModuleHandler.shared.registeredBundleIdentifiers)
-        AXHealth.dripExempt = { pid in NSRunningApplication(processIdentifier: pid)?.bundleIdentifier.map { ownModules.contains($0) } ?? false }
-        GlobalCommands.shared.script("handOverToVoiceOver", String(localized: "Hand this app to VoiceOver; turns VoiceOver on and TurnOver off, and leaves this application to VoiceOver (Command Control Comma, then T)", comment: "A command, as the key list and keyboard help say it"), gestures: [], category: "System") { [weak self] _ in
-            guard let self else { return }
-            self.inputActivation.readerSelected()
-            Speech.speakMessage("VoiceOver")
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self.lead.pinCurrentToVoiceOver() }   // the KVO observation deactivates TurnOver
-        }
-        TurnOverMenu.shared.onGeneralChanged = { [weak self] in self?.status.apply() }
-        TurnOverMenu.shared.onScreenCurtainChanged = { [weak self] in if self?.active == true { ScreenCurtain.apply() } }
-        status.apply()
-        keyboard.onCapsLockToggled = { on in Speech.speakMessage(on ? String(localized: "caps lock on", comment: "Spoken message") : String(localized: "caps lock off", comment: "Spoken message")) }
-        keyboard.onReadinessChanged = { [weak self] generation, ready in
-            guard let self, self.activation == generation else { return }
-            if ready { self.finishActivation(generation) }
-            else { self.inputUnavailable(generation) }
-        }
-        // The app's own items in the menu (docs/MENU-PLAN.md): the hand-over sits in "Hand over or quit"; updates and
-        // uninstalling in "About and updates".
-        TurnOverMenu.shared.handOverItem = MenuItem("Hand over to VoiceOver", .action { [weak self] in guard let self else { return }
-            self.inputActivation.readerSelected()
-            Speech.speakMessage("VoiceOver")
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self.lead.pinCurrentToVoiceOver() }
-        }, hint: "For this app, until TurnOver quits. Command Control Comma, then T, does the same and remembers it")
+    // Help is also in the practice menu before the first Accessibility grant.
+    static func installHelpItems() {
         TurnOverMenu.shared.aboutItems = [MenuItem("Read the guide", .action { TurnOverGuide.open() }, hint: "What TurnOver is and its keys"),
                                           MenuItem("The apps TurnOver reads", .action {
+                                              if SettingsBridge.simpleReader { TurnOverMenu.shared.openSettings("Apps"); return }
                                               Speech.speakMessage(String(localized: "Experimental mode: the apps on your list under Apps, \(String(config.applications.leadBundles.count)) of them. Everywhere else VoiceOver reads.", comment: "Experimental mode: %@ is how many apps"))
                                           }),
                                           MenuItem("Undo the VoiceOver settings copy", .action { Speech.speakMessage(VoiceOverSettings.undo()) }, hint: "Puts back the voice, rate, pitch, volume, verbosity and typing echo from before the first copy"),
@@ -99,6 +47,71 @@ final class TurnOverApp {
                                               Speech.speakMessage(String(localized: "TurnOver's releases page is open in your browser", comment: "Spoken message"))
                                           }, hint: "Every build on GitHub, newest first, to go back to one if the newest breaks something: download it, replace the app, and skip the newer one in Updates"),
             MenuItem("Uninstall TurnOver", .submenu { Uninstaller.menuItems() })]
+    }
+
+    init() throws {
+        Config.persists = true   // TurnOver itself: the only process that writes the settings
+        // A write to a helper that has died (Kokoro, a plugin brief, any pipe) returns an error instead of ending
+        // TurnOver silently, which is SIGPIPE's default (code review, 13 Oct).
+        signal(SIGPIPE, SIG_IGN)
+        // A start that never finishes (17 Oct 2026: five silent hours) ends itself; the Key helper starts TurnOver again.
+        let startDeadline = Thread {
+            Thread.sleep(forTimeInterval: 20)
+            if let step = Core.stalledStartupStep {
+                Log.error("start: stalled for 20 s at \(step); ending so the Key helper can start TurnOver again")
+                // Three stalled starts in five minutes is a fault that will not clear by itself: say so with the
+                // system's voice and stop restarting (a code review on 17 Oct 2026: a silent restart loop).
+                let url = AppPaths.file("start-stalls.txt")
+                let history = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+                let stalls = StartupProgress.recordStall(in: history, at: Date().timeIntervalSince1970)
+                try? stalls.map { String($0) }.joined(separator: "\n").write(to: url, atomically: true, encoding: .utf8)
+                if stalls.count >= 3 {
+                    Watchdog.sayOutside(String(localized: "TurnOver cannot start: it stops at \(String(describing: step)) every time. VoiceOver reads every app once TurnOver's Activity is removed: open VoiceOver Utility, Activities, and delete TurnOver.", comment: "TurnOver failed to start: %@ is where it stopped (in English)"))
+                    Thread.sleep(forTimeInterval: 12)
+                    exit(4)
+                }
+                Watchdog.sayOutside(String(localized: "TurnOver is not starting; trying again.", comment: "Spoken message"))
+                exit(3)
+            }
+        }
+        startDeadline.name = "turnover.start-deadline"
+        startDeadline.start()
+        try Core.start(deferLocalSpeechForNativeVoiceOver: true)
+        BuiltInModules.register()   // the app modules live in TurnOverCore (so the probes see them too, 8 Oct 2026)
+        // Apps with a module of their own are slow by nature and TurnOver is built round it: no drip rest for them
+        // (AXHealth, the slow drip). Asked off the main thread, only for a slow question.
+        let ownModules = Set(AppModuleHandler.shared.registeredBundleIdentifiers)
+        AXHealth.dripExempt = { pid in NSRunningApplication(processIdentifier: pid)?.bundleIdentifier.map { ownModules.contains($0) } ?? false }
+        GlobalCommands.shared.script("handOverToVoiceOver", String(localized: "Hand this app to VoiceOver; turns VoiceOver on and TurnOver off, and leaves this application to VoiceOver (Command Control Comma, then T)", comment: "A command, as the key list and keyboard help say it"), gestures: [], category: "System") { [weak self] _ in
+            guard let self else { return }
+            self.requestVoiceOverHandover()
+        }
+        TurnOverMenu.shared.onGeneralChanged = { [weak self] in self?.status.apply() }
+        TurnOverMenu.shared.onScreenCurtainChanged = { [weak self] in if self?.active == true { ScreenCurtain.apply() } }
+        status.apply()
+        SayAll.readWithVoiceOver = { [weak self] current, reply in
+            let sent = self?.keyboard.sendVoiceOverCommand("read contents of voiceover cursor",
+                requestCurrent: current, onSuccess: { reply(true) }, onFailure: { reply(false) })
+            if sent != true { reply(false) }
+        }
+        keyboard.onCapsLockToggled = { on in Speech.speakMessage(on ? String(localized: "caps lock on", comment: "Spoken message") : String(localized: "caps lock off", comment: "Spoken message")) }
+        keyboard.onReadinessChanged = { [weak self] generation, ready in
+            guard let self, self.activation == generation else { return }
+            if ready { self.finishActivation(generation) }
+            else { self.inputUnavailable(generation) }
+        }
+        SettingsBridge.onSpeechOutputChanged = { [weak self] _ in
+            // Finish any focus change that applied a profile before changing the mute.
+            DispatchQueue.main.async { [weak self] in
+                self?.failedVoiceOutput = nil
+                self?.refreshSpeechOutput()
+            }
+        }
+        // The app's own items in the menu (docs/MENU-PLAN.md): the hand-over sits in "Hand over or quit"; updates and
+        // uninstalling in "About and updates".
+        TurnOverMenu.shared.handOverItem = MenuItem("Hand over to VoiceOver", .action { [weak self] in guard let self else { return }
+            self.requestVoiceOverHandover()
+        }, hint: "For this app, until TurnOver quits. Command Control Comma, then T, does the same and remembers it")
         TurnOverMenu.shared.readsApp = { [weak self] b in self?.lead.shouldLead(b) ?? false }
         TurnOverMenu.shared.switchReader = { [weak self] to in
             self?.inputActivation.readerSelected()
@@ -125,7 +138,11 @@ final class TurnOverApp {
         // 19 or earlier; it was silent, and looked like something going wrong).
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
             Speech.speakMessage(String(localized: "Tidying up VoiceOver's settings from an earlier TurnOver. VoiceOver Utility opens and closes by itself; a moment.", comment: "Spoken message"))
-            ActivityFlow.shared.set(apps: nil) { text in Log.info("activity removed: \(text)"); Speech.speakMessage(String(localized: "Done.", comment: "Spoken message")) }
+            guard ActivityFlow.shared.marker.installed else { return }
+            ActivityFlow.shared.set(apps: nil) { result in
+                Log.info("legacy activity removal: \(result)")
+                if result == .verified { Speech.speakMessage(String(localized: "Done.", comment: "Spoken message")) }
+            }
         }
     }
 
@@ -133,10 +150,16 @@ final class TurnOverApp {
         // Both sound sets are prepared on a background queue from the very start (it only queues the work), so no play
         // prepares on the main thread and the request is nearly always ready (19 Nov 2026).
         VoiceOverSounds.preload(); TurnOverSounds.preload(); SoundSets.preload()
+        lead.onAppActivation = { [weak self] pid in
+            guard let self, pid == NSWorkspace.shared.frontmostApplication?.processIdentifier else { return }
+            if self.failedVoiceOutput?.app != pid { self.failedVoiceOutput = nil }
+            self.refreshSpeechOutput()
+        }
         lead.turnOverActive = { [weak self] in self?.activation != nil }
         lead.turnOverReady = { [weak self] in self?.active == true }
         Watchdog.shared.mayResumeKeys = { [weak self] in
-            guard let self, self.active, let generation = self.activation else { return false }
+            if let self, let session = self.voiceSession { self.stopVoiceOutput(session) }
+            guard let self, self.active, !self.usesNativeSpeech, let generation = self.activation else { return false }
             return self.keyboard.isReady(generation) && self.canTakeOver() && (!self.needsMute || VoiceOverTap.muteIsCurrent)
         }
         // An Activity left by a build before 18 Oct 2026 (the first CoExist) comes out whatever the switch says: it
@@ -158,10 +181,10 @@ final class TurnOverApp {
                 }
             }
             startCoexist()
-            // Password fields and macOS's prompts stay with whichever reader is in charge (28 Oct 2026, the owner: "we can just
-            // let whichever screen reader that's in charge take the security"; the first CoExist stepped TurnOver aside
-            // there, 18 Oct). TurnOver never echoes a password; it keeps the application chooser, force quit and the
-            // prompts, which it handles better.
+            SystemPrompts.shared.watchOwnership(voiceOverAvailable: { HandOver.voiceOverReading },
+                                                whileRelevant: { [weak self] in self?.lead.watchingSystemReturn == true }) { [weak self] owns in
+                self?.lead.promptOwnershipChanged(owns)
+            }
         }
         TurnOverMenu.shared.quit = { [weak self] in self?.quitRestoringVoiceOver() ?? NSApp.terminate(nil) }
         lead.onCoexistLead = { [weak self] turnOver in
@@ -189,7 +212,17 @@ final class TurnOverApp {
         }
         QuickNavWatch.shared.turnOverActive = { [weak self] in self?.active ?? false }
         QuickNavWatch.shared.start()
-        MenuAnywhere.shared.handOver = { [weak self] on in self?.lead.handOver(voiceOverOn: on) }
+        MenuAnywhere.shared.activation = { [weak self] in self?.activation }
+        MenuAnywhere.shared.handOver = { [weak self] on, allowed in self?.lead.handOver(voiceOverOn: on, whileAllowed: allowed) }
+        MenuAnywhere.shared.cancelTakeover = { [weak self] generation, origin in
+            guard let self, self.activation == nil || self.activation == generation else { return }
+            if Coexist.on, let front = NSWorkspace.shared.frontmostApplication, front.processIdentifier != origin {
+                if self.activation == generation { self.deactivate() }
+                self.lead.look(at: front)
+            } else if self.activation == generation {
+                self.lead.handOver(voiceOverOn: true)
+            }
+        }
         MenuAnywhere.shared.shouldLead = { [weak self] b in self?.lead.shouldLead(b) ?? false }
         MenuAnywhere.shared.switchLead = { [weak self] to in self?.inputActivation.readerSelected(); self?.lead.switchCurrent(toTurnOver: to) }
         MenuAnywhere.shared.toggleDirect = { [weak self] in self?.lead.toggleDirect() }
@@ -208,7 +241,6 @@ final class TurnOverApp {
         }
         TurnOverMenu.shared.leadModeChanged = { [weak self] in self?.lead.refreshAfterModeChange() }
         Core.lendToVoiceOver = { [weak self] s in self?.lead.lend(seconds: s) }
-        MenuAnywhere.shared.register()
         MenuAnywhere.shared.setMenuKey(voiceOverLeads: !active)
         TurnOverMenu.shared.relaunch = {
             let restart = {
@@ -301,7 +333,7 @@ final class TurnOverApp {
     /// turns it on in System Settings, say so and take over where TurnOver should, with no restart (a tester's
     /// Mac, 5 Oct 2026: granted later, TurnOver went on leaving everything to VoiceOver).
     private var inputTimer: Timer?
-    private func watchForInputMonitoring() {
+    func watchForInputMonitoring() {
         guard inputTimer == nil, !InputAccess.granted else { return }
         // Ask now, straight after Accessibility. It used to be asked only when TurnOver first took over from
         // VoiceOver, and without it TurnOver never takes over: on a fresh install the question never came (a
@@ -312,7 +344,7 @@ final class TurnOverApp {
             // moment later, say so in an alert VoiceOver reads, and open the right page of System Settings.
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
                 guard self != nil, !InputAccess.granted else { return }
-                Self.explainInputMonitoring()
+                (NSApp.delegate as? AppDelegate)?.recoverPermissions(automaticInput: true)
             }
         }
         inputTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in MainActor.assumeIsolated {
@@ -325,24 +357,32 @@ final class TurnOverApp {
         } }
     }
 
-    static func explainInputMonitoring() {
-        NSApp.activate(ignoringOtherApps: true)
-        let alert = NSAlert()
-        alert.messageText = String(localized: "One more permission: Input Monitoring", comment: "Spoken message")
-        alert.informativeText = String(localized: "TurnOver needs Input Monitoring to hear the TurnOver key and to take over from VoiceOver. Choose Open Settings, find TurnOver in the Input Monitoring list, and turn it on. TurnOver notices by itself and says when it is ready.", comment: "Spoken message")
-        alert.addButton(withTitle: String(localized: "Open Settings", comment: "Spoken message"))
-        alert.addButton(withTitle: String(localized: "Later", comment: "Spoken message"))
-        Log.info("Input Monitoring: explained")
-        if alert.runModal() == .alertFirstButtonReturn,
-           let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent") {
-            NSWorkspace.shared.open(url)
-        }
-    }
-
     /// VoiceOver ended without turning itself off (it crashed, or was stopped from outside): macOS still says it's on,
     /// so TurnOver stayed quiet, and the Mac had no speech at all until VoiceOver was started again (14 Oct 2026, a
     /// test that stopped VoiceOver by its process). Every 2 s: the flag on and no VoiceOver for four looks in a row
     /// (VoiceOver starting shows its process within a second or two), and TurnOver speaks.
+    private var pendingHandover: UUID?
+    private var currentHandover: HandOverSettle.Request {
+        .init(activation: activation, visit: WindowsRemap.frontApp.visit,
+              choice: HandOver.choice.value, selection: lead.choiceGeneration)
+    }
+
+    private func requestVoiceOverHandover() {
+        guard let app = NSWorkspace.shared.frontmostApplication else { return }
+        inputActivation.readerSelected()
+        let id = UUID(), request = currentHandover
+        pendingHandover = id
+        Speech.speakMessage("VoiceOver")
+        onMain(after: 0.6) { [weak self] in
+            guard let self, self.pendingHandover == id else { return }
+            self.pendingHandover = nil
+            guard !app.isTerminated, NSWorkspace.shared.frontmostApplication == app,
+                  request == self.currentHandover,
+                  !self.lead.locked, !self.lead.suspended, HandOver.shutdown.allowsHandOver else { return }
+            self.lead.pinCurrentToVoiceOver()
+        }
+    }
+
     private var voiceOverOnChecks = 0
     private var voiceOverWasReading = HandOver.voiceOverReading
     private func watchForVoiceOverGone() {
@@ -363,6 +403,9 @@ final class TurnOverApp {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.lead.pollScreenLock()
+                // Retry after secure input ends or VoiceOver is relaunched under an unchanged flag.
+                self.retrySpeechIfAvailable()
+                self.refreshSpeechOutput()
                 // The flag on and no VoiceOver, four looks in a row: gone. The speech gate follows the same decision.
                 let decidedGone = self.goneWatch.look(flagOn: NSWorkspace.shared.isVoiceOverEnabled, running: HandOver.voiceOverRunning)
                 // Coexisting, VoiceOver's process coming or going under a flag that stays on sends no change notice:
@@ -371,6 +414,7 @@ final class TurnOverApp {
                 if Coexist.on, reading != self.voiceOverWasReading {
                     self.voiceOverWasReading = reading
                     QuickNavWatch.shared.voiceOverChanged(on: reading)
+                    if reading { self.lead.coexistVoiceOverBackOn() }
                     self.lead.initialTakeOverPending = true
                     if let front = NSWorkspace.shared.frontmostApplication { self.lead.look(at: front) }
                     self.reconcileVoiceOverMute()
@@ -388,15 +432,26 @@ final class TurnOverApp {
                     return
                 }
                 self.voiceOverOnChecks = 0
-                guard decidedGone else { return }
-                // Coexisting, VoiceOver is the reader everywhere else: started again (a code review on 17 Oct 2026).
                 if Coexist.on {
-                    Log.warning("VoiceOver: macOS says it's on but it isn't running; starting it again")
-                    // VoiceOver cannot announce its own restart while its process is gone (10 Dec 2026).
-                    Speech.speakMessageInTurnOverVoice(String(localized: "VoiceOver stopped; starting it again.", comment: "Spoken message"))
-                    NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: "/System/Library/CoreServices/VoiceOver.app"), configuration: NSWorkspace.OpenConfiguration()) { _, _ in }
+                    guard !HandOver.shutdown.begun, !self.lead.locked,
+                          let recovery = self.goneWatch.restartIfNeeded() else { return }
+                    switch recovery {
+                    case .launch(let id, let announce):
+                        if announce {
+                            Watchdog.sayOutside(String(localized: "VoiceOver stopped. Restarting it.", comment: "Recovery warning"))
+                        }
+                        HandOver.noteOwnStart()
+                        NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: "/System/Library/CoreServices/VoiceOver.app"),
+                            configuration: NSWorkspace.OpenConfiguration()) { [weak self] app, error in
+                            let ok = app != nil && error == nil
+                            DispatchQueue.main.async { self?.goneWatch.opened(id, accepted: ok) }
+                        }
+                    case .exhausted:
+                        Watchdog.sayOutside(String(localized: "VoiceOver did not restart. Try your VoiceOver shortcut.", comment: "Recovery warning"))
+                    }
                     return
                 }
+                guard decidedGone else { return }
                 guard !self.active else { return }
                 Log.warning("VoiceOver: macOS says it's on but it isn't running (crashed or stopped); TurnOver speaks")
                 self.activate()
@@ -434,13 +489,13 @@ final class TurnOverApp {
         if verdict == .ours, person == .unheard { Log.info("VoiceOver on: TurnOver had started it, but the keys were not heard long enough to tell it from your toggle; taken as yours") }
         if verdict == .stale { Log.info("VoiceOver on: TurnOver's own start was too long ago, or the clock went back; taken as a change by hand") }
         defer { refreshWindowsLayer() }
-        // Coexisting (experimental): VoiceOver off means TurnOver reads every app (LeadWatcher.shouldLead), on again
-        // means it goes back to its own; the app in front is looked at afresh either way (19 Oct 2026).
+        // Recheck the foreground reader after either a manual VoiceOver change or a listed app's hand-over.
         // The lock's own VoiceOver, noticed late (after the wake, before or after the unlock): no pin, no yielding.
         let byLock = on && lead.takeLockVoiceOverOn()
         if byLock { Log.info("VoiceOver on: the lock screen's own, noticed late") }
         if Coexist.on {
-            Log.info("coexist: VoiceOver \(on ? "on" : "off"); TurnOver reads \(on ? "its own apps" : "every app") now")
+            if on { lead.coexistVoiceOverBackOn() }
+            Log.info("coexist: VoiceOver is \(on ? "on" : "off"); checking the foreground reader")
             if !on { lead.yieldedToVoiceOverByHand = false }
             if let front = NSWorkspace.shared.frontmostApplication { lead.look(at: front) }
             reconcileVoiceOverMute()
@@ -553,14 +608,277 @@ final class TurnOverApp {
         }
     }
 
-    var needsMute: Bool { Coexist.on && VoiceOverTap.enabled && HandOver.voiceOverReading }
+    // VoiceOver's output command shares its audio with native announcements. Only the user
+    // choice persists. A request must never follow focus to another app or VoiceOver process.
+    private var voiceSession: VoiceOverSpeechSession?
+    var hasVoiceOutputSession: Bool { voiceSession != nil }
+    var usesNativeSpeech: Bool { Speech.usesVoiceOverVoice && !directInput }
+    private var voiceRequest: Task<Bool, Never>?
+    private var failedVoiceOutput: (app: pid_t, voice: pid_t)?
+
+    private static var voicePID: pid_t? {
+        let voices = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.VoiceOver")
+        return voices.count == 1 ? voices.first?.processIdentifier : nil
+    }
+
+    // A direct app supplies its own sound. Keep the tap available for leaving direct mode.
+    private var directInput: Bool {
+        guard let pid = InputManager.directPid else { return false }
+        return pid == NSWorkspace.shared.frontmostApplication?.processIdentifier
+    }
+
+    private var retryVoice: (app: pid_t, choice: Int)?
+    private func returnUnreadyKeyboard(afterFailure session: VoiceOverSpeechSession? = nil) {
+        let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        let choice = HandOver.choice.value
+        KeyboardHandler.bypass = true
+        yieldedAfterMuteFailure = true
+        deactivate()
+        if let session { failedVoiceOutput = (session.app, session.voice) }
+        if let pid, session == nil || pid == session?.app { retryVoice = (pid, choice) }
+    }
+
+    private func voiceOutputFailed(for app: pid_t?) -> Bool {
+        guard let failedVoiceOutput else { return false }
+        return failedVoiceOutput.app == app && failedVoiceOutput.voice == Self.voicePID
+    }
+
+    private func retrySpeechIfAvailable() {
+        guard let retry = retryVoice, activation == nil else { return }
+        guard retry.choice == HandOver.choice.value,
+              let app = NSWorkspace.shared.frontmostApplication, app.processIdentifier == retry.app else {
+            retryVoice = nil
+            return
+        }
+        // A refusal blocks this VoiceOver process. Keep waiting for a replacement without retrying the same process.
+        if usesNativeSpeech, voiceOutputFailed(for: retry.app) { return }
+        guard canTakeOver() else {
+            retryVoice = nil
+            return
+        }
+        guard !usesNativeSpeech || (HandOver.voiceOverReading
+            && Self.voicePID != nil && !IsSecureEventInputEnabled()
+            && VoiceOverSettings.appleScriptEnabled() != false && !Self.systemFocusIsPasswordField()) else { return }
+        retryVoice = nil
+        lead.initialTakeOverPending = true
+        lead.look(at: app)
+    }
+
+    private func refreshSpeechOutput() {
+        guard !Uninstaller.running else { return }
+        guard active, let generation = activation else { return }
+        guard canTakeOver(), keyboard.isReady(generation) else {
+            if usesNativeSpeech { returnUnreadyKeyboard() }
+            return
+        }
+        guard usesNativeSpeech else {
+            if let session = voiceSession { stopVoiceOutput(session) }
+            return
+        }
+        guard HandOver.voiceOverReading,
+              !IsSecureEventInputEnabled(), !Self.systemFocusIsPasswordField(),
+              let app = NSWorkspace.shared.frontmostApplication, let voice = Self.voicePID else {
+            returnUnreadyKeyboard()
+            return
+        }
+        let pid = app.processIdentifier
+        if let session = voiceSession, session.current(app: pid, voice: voice, activation: generation) { return }
+        guard failedVoiceOutput?.app != pid || failedVoiceOutput?.voice != voice else { return }
+        guard !config.applications.switchesAsAppsChange || lead.shouldLead(LeadWatcher.readerBundle(app)),
+              VoiceOverSettings.appleScriptEnabled() != false,
+              app == NSWorkspace.shared.frontmostApplication, activation == generation else {
+            if activation == generation { returnUnreadyKeyboard() }
+            return
+        }
+        // The previous app may also have used VoiceOver. Retire its outstanding work without
+        // switching the mute on and off between two TurnOver-led apps.
+        guard voiceSession != nil || VoiceOverSpeechSession.canPrepare(
+            hasLease: VoiceOverTap.hasLease, muteIsCurrent: VoiceOverTap.muteIsCurrent
+        ) else { returnUnreadyKeyboard(); return }
+        KeyboardHandler.bypass = true
+        clearVoiceOutput()
+        let session = VoiceOverSpeechSession(app: pid, voice: voice, activation: generation)
+        voiceSession = session
+        Speech.player?.cancel()
+        Speech.voiceOverSession = session
+        session.beginPlayer = { [weak self, weak session] in
+            if let session { self?.muteForPlayer(session) }
+        }
+        session.endPlayer = { [weak self, weak session] in
+            guard let self, let session, self.voiceSession === session else { return }
+            VoiceOverTap.release()
+            self.confirmVoiceOutput(session)
+        }
+        VoiceOverTap.release()
+        Speech.voiceOverOutput = { [weak self, weak session] text, source, reply in
+            guard let self, let session, self.voiceSession === session else { return false }
+            // The workspace can change before its activation notification. Never send
+            // the old app's words to the new app or start the player for a stale request.
+            guard !session.leftApp, session.app == NSWorkspace.shared.frontmostApplication?.processIdentifier else {
+                self.scheduleSpeechRefresh(session)
+                reply?(false)
+                return true
+            }
+            guard self.outputIsCurrent(session) else { return false }
+            session.offer(text, source: source, reply: reply)
+            DispatchQueue.main.async { [weak self, weak session] in
+                if let session { self?.sendPending(session) }
+            }
+            return true
+        }
+        Speech.cancelVoiceOverOutput = { [weak session] in session?.cancel() }
+        confirmVoiceOutput(session)
+    }
+
+    private func scheduleSpeechRefresh(_ session: VoiceOverSpeechSession) {
+        guard !session.leftApp else { return }
+        session.leaveApp()
+        DispatchQueue.main.async { [weak self, weak session] in
+            guard let self, let session, self.voiceSession === session else { return }
+            self.refreshSpeechOutput()
+        }
+    }
+
+    // An app switch invalidates the request, not the user's choice of voice.
+    // Retire old words immediately and let the activation observer replace the session.
+    private func stillReading(_ session: VoiceOverSpeechSession) -> Bool {
+        guard voiceSession === session else { return false }
+        if outputIsCurrent(session) { return true }
+        if session.leftApp || session.app != NSWorkspace.shared.frontmostApplication?.processIdentifier {
+            scheduleSpeechRefresh(session)
+        } else {
+            stopVoiceOutput(session)
+        }
+        return false
+    }
+
+    private func outputIsCurrent(_ session: VoiceOverSpeechSession) -> Bool {
+        voiceSession === session && usesNativeSpeech && active && canTakeOver()
+            && (!VoiceOverTap.hasLease || session.usingPlayer)
+            && NSWorkspace.shared.isVoiceOverEnabled && !IsSecureEventInputEnabled()
+            && session.current(app: NSWorkspace.shared.frontmostApplication?.processIdentifier,
+                               voice: Self.voicePID, activation: activation)
+    }
+
+    // Say All needs actual playback completions. Secrets must never enter an Apple
+    // event. Let the player speak these only after the helper acknowledges the mute.
+    private func muteForPlayer(_ session: VoiceOverSpeechSession) {
+        guard outputIsCurrent(session), !VoiceOverTap.hasLease else { stopVoiceOutput(session); return }
+        keyboard.voiceControls.value = nil
+        VoiceOverTap.prepare(mayMute: { [weak self, weak session] in
+            guard let self, let session else { return false }
+            return session.usingPlayer && self.outputIsCurrent(session)
+        }, onMuted: { [weak self, weak session] in
+            guard let self, let session, self.outputIsCurrent(session), VoiceOverTap.muteIsCurrent else { return }
+            session.playerMutedVoiceOver()
+        }, onLost: { [weak self, weak session] _, _ in
+            if let session { self?.stopVoiceOutput(session, failed: true) }
+        })
+    }
+
+    private func confirmVoiceOutput(_ session: VoiceOverSpeechSession) {
+        guard stillReading(session) else { return }
+        // Wait out an earlier mute without starting a helper for this native session.
+        switch session.step(muted: VoiceOverTap.unmutedForRemoval ? false : nil) {
+        case .running: break
+        case .stop: stopVoiceOutput(session, failed: true)
+        case .start:
+            guard let generation = activation, keyboard.isReady(generation), outputIsCurrent(session) else {
+                stopVoiceOutput(session, failed: true)
+                return
+            }
+            // Give activation speech a turn to enqueue. Until VoiceOver accepts a request
+            // it keeps the keys, even after the mute helper has confirmed release.
+            DispatchQueue.main.async { [weak self, weak session] in
+                guard let self, let session else { return }
+                self.sendPending(session, opening: true)
+            }
+        case .wait:
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self, weak session] in
+                if let session { self?.confirmVoiceOutput(session) }
+            }
+        }
+    }
+
+    private func sendPending(_ session: VoiceOverSpeechSession, opening: Bool = false) {
+        guard stillReading(session) else { return }
+        guard let text = session.take(opening: opening) else { return }
+        let app = session.app, voice = session.voice
+        let request = Task.detached(priority: .userInitiated) {
+            Self.output(text, in: app, via: voice)
+        }
+        voiceRequest = request
+        Task { [weak self, weak session] in
+            let ok = await request.value
+            guard let self, let session, self.voiceSession === session else { return }
+            self.voiceRequest = nil
+            guard self.stillReading(session) else { return }
+            guard ok else { self.stopVoiceOutput(session, failed: true); return }
+            let first = session.replied()
+            guard self.stillReading(session), let generation = self.activation, self.keyboard.isReady(generation) else { return }
+            if first, session.keyboardReady {
+                self.keyboard.voiceControls.value = (session.app, generation)
+                KeyboardHandler.bypass = false
+                Log.info("VoiceOver accepted the first speech request")
+            }
+            self.sendPending(session)
+        }
+    }
+
+    // VoiceOver's "output" Apple event. Target this process only, never launch the app or ask for permission
+    // during reading. A reply confirms acceptance only. It cannot advance continuous reading.
+    nonisolated private static func output(_ text: String, in app: pid_t, via voice: pid_t) -> Bool {
+        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == app,
+              !IsSecureEventInputEnabled(), !Task.isCancelled
+        else { return false }
+        return VoiceOverOutput.send(text, to: voice)
+    }
+
+    private func clearVoiceOutput() {
+        guard let session = voiceSession else { return }
+        keyboard.voiceControls.value = nil
+        voiceSession = nil
+        SayAll.finishNativeReading()
+        Speech.voiceOverSession = nil
+        Speech.voiceOverOutput = nil
+        Speech.cancelVoiceOverOutput = nil
+        voiceRequest?.cancel()
+        voiceRequest = nil
+        if session.usingPlayer {
+            Speech.player?.cancel()
+            VoiceOverTap.release()
+        }
+        session.retire()
+        Log.info("VoiceOver speech output ended")
+    }
+
+    private func stopVoiceOutput(_ session: VoiceOverSpeechSession, failed: Bool = false) {
+        guard voiceSession === session else { return }
+        if failed {
+            Log.warning("VoiceOver output unavailable. Returning the keyboard to VoiceOver for this visit.")
+            returnUnreadyKeyboard(afterFailure: session)
+            return
+        }
+        if usesNativeSpeech, active { returnUnreadyKeyboard(); return }
+        clearVoiceOutput()
+        guard active, let generation = activation, needsMute else { return }
+        // Return the keys to VoiceOver until the helper confirms a fresh mute.
+        deactivate(forMuteRetry: true)
+        finishActivation(generation)
+    }
 
     func canTakeOver() -> Bool {
-        !HandOver.shutdown.begun && !lead.suspended && !lead.locked && (!Coexist.on || lead.sessionAvailable)
+        guard !Uninstaller.running, !lead.systemOwnsForeground(NSWorkspace.shared.frontmostApplication) else { return false }
+        if usesNativeSpeech, voiceOutputFailed(for: NSWorkspace.shared.frontmostApplication?.processIdentifier) {
+            return false
+        }
+        return !HandOver.shutdown.begun && !lead.suspended && !lead.locked && (!Coexist.on || lead.sessionAvailable)
+            && MenuAnywhere.shared.allowsActivation(activation)
     }
 
     private func activate() {
         guard activation == nil, !active, canTakeOver() else { return }
+        retryVoice = nil
         yieldedAfterMuteFailure = false
         MenuAnywhere.shared.setMenuKey(voiceOverLeads: false)   // TurnOver's keymap answers Command Control M now
         WindowsKeyLayer.shared.stop()
@@ -572,6 +890,7 @@ final class TurnOverApp {
         }
         let generation = keyboard.start()
         inputActivation.begin(generation)
+        MenuAnywhere.shared.activationBegan(generation)
         // Caps Lock needs the physical HID watch. The event tap alone can work for Control+Option, but must
         // not swallow Caps Lock while its input permission is absent. A granted permission is accepted even
         // with Karabiner's existing exclusive-open result; that result alone does not prove missing reports.
@@ -602,7 +921,10 @@ final class TurnOverApp {
         deactivate()
     }
 
+    private(set) var audioAccessDenied = false
+
     func reportAudioPermissionDenial(detail: String?) {
+        audioAccessDenied = true
         let diagnostic = detail.map { " (\($0))" } ?? ""
         Log.error("coexist: Core Audio refused permission to mute VoiceOver\(diagnostic)")
         VoiceOverSpeak.sayToVoiceOver(String(localized: "VoiceOver has the keyboard. Allow TurnOver audio access in System Settings, Privacy and Security, Screen and System Audio Recording. Press Command Control Period to try TurnOver again.", comment: "VoiceOver reports a refused CoExist audio permission")) { [weak self] in
@@ -616,6 +938,12 @@ final class TurnOverApp {
         guard keyboard.isReady(generation) else { inputUnavailable(generation); return }
         pendingMuteRetry = nil
         Watchdog.shared.active = true
+        let holdSpeech = usesNativeSpeech && HandOver.voiceOverReading
+        let initialApp = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        if holdSpeech { Speech.beginActivationSpeech() }
+        defer {
+            if holdSpeech { Speech.finishActivationSpeech(deliver: false) }
+        }
         Core.activate()
         guard activation == generation, !active, pendingMuteRetry == nil else { return }
         guard canTakeOver() else { deactivate(); return }
@@ -631,10 +959,17 @@ final class TurnOverApp {
             }
             return
         }
-        SettingsProfiles.speakPending()   // confirmed: a held profile name may be said now (10 Dec 2026, the CoExist audit)
+        refreshSpeechOutput()
+        guard activation == generation, active, canTakeOver() else { return }
+        if holdSpeech {
+            Speech.finishActivationSpeech(deliver: initialApp == NSWorkspace.shared.frontmostApplication?.processIdentifier)
+        }
+        SettingsProfiles.speakPending()
         let resumed = resumingAfterMuteLoss
         resumingAfterMuteLoss = false
-        KeyboardHandler.bypass = false
+        KeyboardHandler.bypass = !VoiceOverSpeechSession.mayControlKeyboard(
+            usesVoiceOver: usesNativeSpeech, sessionReady: voiceSession?.keyboardReady == true,
+            usingPlayer: voiceSession?.playerReady == true)
         SecureInputWatch.start()
         // VoiceOver's speech settings may have been changed where it read: TurnOver takes them up (SpeechParity).
         if Coexist.on, SpeechParity.on { SpeechParity.followVoiceOver() }
@@ -655,24 +990,47 @@ final class TurnOverApp {
 
     // MARK: Coexisting with VoiceOver: on and off while running
 
+    /// The system's keyboard focus is a password field (asked briefly: a busy app is taken as no).
+    private static func systemFocusIsPasswordField() -> Bool {
+        // The front app's own element, with its own short timeout (the system-wide element's would set every call's).
+        guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier else { return false }
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 0.25)
+        guard let f = app.element(kAXFocusedUIElementAttribute) else { return false }
+        return f.string(kAXSubroleAttribute) == "AXSecureTextField"
+    }
+
+    private var secureTimer: Timer?
+    private let coexistSuspension = CoexistSuspension()
     private func startCoexist() {
         // The Key helper asks, instead of quitting TurnOver: Command Control Period is on and off (16 Oct 2026). Through
         // the control channel: only TurnOver Key (signed by the same developer) can turn TurnOver off.
-        ControlServer.shared.handlers["toggle"] = { [weak self] _, reply in
-            reply(["op": "ack"])
+        SettingsBridge.startForCoexist { [weak self] in
             self?.toggleCoexist()
         }
     }
     private func toggleCoexist() {
+        if PracticeWindow.route(.period) { return }
+        // Period is the explicit retry after audio denial. Do not block that retry on the last result.
+        if !active, !audioAccessDenied, MenuAnywhere.shared.recoverPermissions() { return }
+        audioAccessDenied = false
+        failedVoiceOutput = nil
+        retryVoice = nil
         inputActivation.readerSelected()
-        if lead.suspended || yieldedAfterMuteFailure {
+        let manualUnlockTakeover = lead.allowManualTakeoverAfterUnlockTimeout()
+        if lead.suspended || yieldedAfterMuteFailure || manualUnlockTakeover {
             lead.suspended = false
+            // 10 Dec 2026, the CoExist audit review: resume retires a queued handback, and keeps VoiceOver off for direct apps and games.
+            coexistSuspension.resume(foreground: lead.coexistRestoreForeground(NSWorkspace.shared.frontmostApplication),
+                                     retireRestore: { HandOver.newChoice() })
             lead.initialTakeOverPending = true
             lead.yieldedToVoiceOverByHand = false   // turned on by its own key: it takes the app in front again
             if !yieldedAfterMuteFailure {
                 Speech.speakMessage(String(localized: "TurnOver on", comment: "Spoken message"))
             }
-            if !Coexist.on, !config.applications.swapWithVoiceOver {
+            if manualUnlockTakeover {
+                lead.handOver(voiceOverOn: false)
+            } else if !Coexist.on, !config.applications.swapWithVoiceOver {
                 activate()   // on by its key, whatever VoiceOver is doing: the swap is off
             } else if let front = NSWorkspace.shared.frontmostApplication {
                 if yieldedAfterMuteFailure, front.activationPolicy == .regular,
@@ -686,39 +1044,52 @@ final class TurnOverApp {
             refreshWindowsLayer()
         } else {
             lead.suspended = true
+            let suspension = coexistSuspension.begin()
             // Said before TurnOver steps back, with its own voice: VoiceOver's is silent here (the code review, 17 Oct 2026).
             Speech.speakMessage(String(localized: "TurnOver off", comment: "Spoken message"))
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in
-                // Turned on again within the pause: nothing to hand back (off then on in two seconds left VoiceOver
-                // unmuted under TurnOver, the hand-back landing after the take: 18 Oct 2026).
-                guard let self, self.lead.suspended else { Log.info("coexist: on again before the hand-back; it's dropped"); return }
-                self.deactivate()
-                self.refreshWindowsLayer()
+                guard let self, !HandOver.shutdown.begun else { return }
+                self.coexistSuspension.finish(suspension, release: { self.deactivate() }, restore: {
+                    HandOver.bringVoiceOverBack("TurnOver was suspended", mayFallback: { [weak self] in
+                        guard let self, !HandOver.shutdown.begun else { return false }
+                        return self.coexistSuspension.mayRestore(
+                            suspension, foreground: self.lead.coexistRestoreForeground(NSWorkspace.shared.frontmostApplication),
+                            suspended: self.lead.suspended)
+                    })
+                    self.refreshWindowsLayer()
+                })
             }
         }
     }
     /// Quit from the menu while coexisting: VoiceOver gets its apps back first, then TurnOver goes.
     func quitRestoringVoiceOver() {
-        lead.suspended = true
-        deactivate()
+        // AppKit shuts down input and restores VoiceOver before driver teardown.
+        KeyboardHandler.bypass = true
+        VoiceOverTap.release()
         NSApp.terminate(nil)   // applicationShouldTerminate removes the Activity first when coexisting (main.swift)
     }
 
     /// Quitting: the tap and the watchdog go first, before VoiceOver is turned on. The tap stayed up through the
     /// hand-over and swallowed keys for up to 4 s at a menu quit (code review, 16 Oct 2026).
     func shutDown() {
+        clearVoiceOutput()
         // No reader decision runs from here on: the quit brings VoiceOver back (Codex's second review, 18 Nov 2026).
         HandOver.shutdown.begin()
         lead.stopForShutdown()
         inputActivation.cancel()
         KeyboardHandler.bypass = true
         Watchdog.shared.active = false
+        VoiceOverTap.endQuitHold("TurnOver quitting")   // 11 Dec 2026: nothing of VoiceOver's stays muted past the quit
         VoiceOverTap.release()
         keyboard.stop()
         Log.info("quit: the keyboard tap stopped")
     }
 
     func deactivate(forMuteRetry: Bool = false) {
+        retryVoice = nil
+        pendingHandover = nil
+        clearVoiceOutput()
+        if !forMuteRetry { failedVoiceOutput = nil }
         MenuAnywhere.shared.setMenuKey(voiceOverLeads: true)   // the tap is down: Command Control M is a hot key
         SecureInputWatch.stop()
         Watchdog.shared.active = false
