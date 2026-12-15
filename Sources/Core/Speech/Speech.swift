@@ -647,6 +647,8 @@ public enum Speech {
         if reason == .focus { Hints.schedule(Hints.forObject(obj)) }
     }
 
+    package static var currentDateWords: String { String(localized: "current date", comment: "A state: this day in a calendar is today") }
+
     /// The words a plugin script gave for a focus, said in place of `speakObject`'s, with what `speakObject` does for a
     /// focus: the same words twice within half a second are said once, the speech for a focus that this one follows within
     /// moments is dropped once these have words of their own, and the hint for the object is scheduled. Empty words say
@@ -784,7 +786,7 @@ public enum Speech {
         if reason == .focus, let error = WebFieldDetails.errorMessage(obj) { states.append(error) }
         // Today in a calendar (aria-current; NVDA: "current date").
         if reason == .focus, role == .tableCell, obj.element.string("AXARIACurrent") == "date" {
-            states.append(String(localized: "current date", comment: "A state: this day in a calendar is today"))
+            states.append(currentDateWords)
         }
         if !states.isEmpty { pieces.append(("state", states)) }
         if let d = obj.description, !d.isEmpty, d != name { pieces.append(("description", [d])) }

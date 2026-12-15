@@ -581,6 +581,24 @@ extension BrowseModeDocument {
                 completion(true)
                 return true
             }
+            // A day of the open calendar is chosen as a click chooses it; its hours and minutes take the arrows.
+            if role == "AXCell", WebDateField.isInPicker(x) {
+                guard valid() else { return false }
+                let r = AXUIElementPerformAction(x, kAXPressAction as CFString)
+                Log.io("browse mode: press a day of the calendar → \(describeError(r))")
+                guard r == .success else { return false }
+                Tones.press()
+                watchStateChange(x, before: ControlState(x))
+                completion(true)
+                return true
+            }
+            if role == "AXList", WebDateField.isInPicker(x) {
+                guard valid(), x.set(kAXFocusedAttribute, kCFBooleanTrue) == .success else { return false }
+                setPassThrough(true, announce: true)
+                focusModeForPicker = true
+                completion(true)
+                return true
+            }
             // A date or time field: its first part takes the keyboard, the field itself never does (15 Dec 2026).
             if WebDateField.roles.contains(role), let part = WebDateField.parts(of: x).first, (x.attr(kAXEnabledAttribute) as? Bool) != false {
                 guard valid() else { return false }
@@ -600,6 +618,7 @@ extension BrowseModeDocument {
                 // reported success and did nothing (11 Nov 2026; ClaudeAppModule.rolesPressedByKeyboard).
                 let moduleRoles = AppModuleHandler.shared.appModule(for: x.pid).rolesPressedByKeyboard
                 if let key = Self.keyboardPress(role: role, moduleRoles: moduleRoles) {
+                    if role == "AXPopUpButton", let holder = x.element(kAXParentAttribute), WebDateField.roles.contains(holder.role) { openingPicker = (x, Date()) }
                     let activation = Self.beginWatch(x)   // an older watch of this control stops
                     let name = Log.words(x.string(kAXTitleAttribute) ?? x.string(kAXDescriptionAttribute) ?? "")
                     let asked = Date()

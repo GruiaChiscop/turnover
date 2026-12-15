@@ -201,13 +201,14 @@ extension BrowseModeDocument {
                 let place = focusPlace(of: event.obj.element)
                 let hidden = !place.isSame(event.obj.element)
                 let at = buffer.offset(of: place)
-                if at == nil, Date().timeIntervalSince(buffer.builtAt) > 1 { followFocusAfterBuild(place) }
+                if at == nil, pickerHadFocus || Date().timeIntervalSince(buffer.builtAt) > 1 { followFocusAfterBuild(place) }
                 if let at, !(hidden && currentHiddenFocus?.movedInside == true) { position = at }
             }
             positionAtFocus = position
             lastChain = []
             // Keys held for a field's focus that came on another element (16 Nov 2026, review): not left waiting.
             settleCaretHold(afterFocusOn: event.obj)
+            if isOpeningPicker(event.obj.element) { openingPicker = nil; return }
             next()
             // Case 3 (24 Nov 2026): a hidden control that is a nameless group says nothing on focus. Said in words.
             if let x = currentHiddenFocus?.control, x.isSame(event.obj.element), event.obj.name.isEmpty, ["AXGroup", "AXUnknown"].contains(x.role) {

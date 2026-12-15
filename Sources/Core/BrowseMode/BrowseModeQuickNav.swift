@@ -357,6 +357,8 @@ extension BrowseModeDocument {
         guard !pageSilent else { return false }
         let focus = API.focusObject.flatMap { $0.pid == webArea.pid && !$0.isSameElement(as: webArea) ? $0 : nil }
         let current = focus?.element
+        // In an open calendar Tab is the calendar's own: a control of the page behind it can't take the focus.
+        if let current, WebDateField.isInPicker(current) { return false }
         // A control hidden inside a container has the container's place in the copy.
         let own = focus.flatMap { Self.usesOwnSpan(focusRole: $0.axRole) ? current.flatMap { span(ofFocus: focusPlace(of: $0)) } : nil }
         if let own, Self.offset(position, isInside: own) { return false }

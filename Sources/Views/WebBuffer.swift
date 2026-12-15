@@ -828,7 +828,10 @@ public final class WebBuffer {
             flush(control: true, fields: [obj.role.displayString, obj.value].compactMap { $0 }.filter { $0 != label })
         case _ where Self.controlRoles.contains(role):
             readControl(el)
-            if WebDateField.roles.contains(role), let button = WebDateField.calendarButton(of: el) { readControl(button) }
+            if WebDateField.roles.contains(role), let button = WebDateField.calendarButton(of: el) {
+                readControl(button)
+                if let picker = WebDateField.picker(of: el) { readPicker(picker, depth: 0) }
+            }
         case "AXHeading" where el.elements(kAXChildrenAttribute).isEmpty:
             // A heading with no text children (SwiftUI content in Music) is its own title.
             flush()
@@ -866,6 +869,46 @@ public final class WebBuffer {
         addPiece(label.isEmpty ? obj.role.displayString : label, el, false)
         flush(control: true, fields: fields)
         lastControlLabel = label
+    }
+
+    /// Chromium's open calendar, on the page after its button as NVDA has it: the month and its buttons, each day, and
+    /// the hours and minutes by the one chosen (84 lines otherwise). The letters over the days are left out: each day
+    /// says its whole date (16 Dec 2026).
+    private func readPicker(_ el: AXUIElement, depth: Int) {
+        guard depth < 12 else { return }
+        for part in el.elements(kAXChildrenAttribute) {
+            guard visited < Self.maxElements, Date() < buildDeadline else { return }
+            visited += 1
+            switch part.role {
+            case "AXButton": readControl(part)
+            case "AXCell":
+                let obj = ObjectFactory.make(part)
+                guard !obj.name.isEmpty else { break }
+                var fields: [String] = []
+                if obj.states.contains(.selected) { fields.append(State.selected.displayString) }
+                if part.string("AXARIACurrent") == "date" { fields.append(Speech.currentDateWords) }
+                readPickerLine(part, words: obj.name, fields: fields)
+            case "AXList":
+                let obj = ObjectFactory.make(part)
+                let chosen = part.elements(kAXChildrenAttribute).first { ($0.attr(kAXSelectedAttribute) as? Bool) == true }
+                readPickerLine(part, words: obj.name, fields: [obj.role.displayString, chosen?.string(kAXValueAttribute)].compactMap { $0 })
+            case "AXTable":
+                flush()
+                let start = outLength
+                pendingEntering.append(part); containerStack.append(part)
+                readPicker(part, depth: depth + 1)
+                containerStack.removeLast(); pendingEntering.removeAll { $0.isSame(part) }
+                if outLength > start { newContainers.append((start, outLength, part)) }
+            case "AXGroup", "AXRow": readPicker(part, depth: depth + 1)
+            default: break
+            }
+        }
+    }
+    private func readPickerLine(_ el: AXUIElement, words: String, fields: [String]) {
+        flush()
+        currentElement = el
+        addPiece(words, el, false)
+        flush(control: true, fields: fields)
     }
 
     /// The children a container is read by (asked for again when reading on).

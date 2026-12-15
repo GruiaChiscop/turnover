@@ -467,6 +467,11 @@ public final class BrowseModeDocument: ScriptableObject {
     public var disableAutoPassThrough = false
     /// Focus mode came on for Chromium's open calendar only, and goes off when it closes.
     var focusModeForPicker = false
+    /// The focus was last in Chromium's open calendar: the page's copy has it, and is read again when it closes.
+    var pickerHadFocus = false
+    /// The button that opens the calendar, just pressed from the reading position: its name was read there, so the focus
+    /// passing over it on the way to the calendar is not said (NVDA says nothing of a focus it asked for; 16 Dec 2026).
+    package var openingPicker: (button: AXUIElement, at: Date)?
     var lastQuickNavTarget: AXUIElement?
     static let controlRoles: Set<String> = ["AXTextField", "AXTextArea", "AXButton", "AXCheckBox", "AXRadioButton", "AXPopUpButton", "AXComboBox", "AXSlider", "AXIncrementor", "AXMenuButton", "AXLink",
                                             "AXDateField", "AXTimeField", "AXDateTimeArea"]
