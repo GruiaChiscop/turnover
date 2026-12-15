@@ -37,6 +37,21 @@ nonisolated public struct KeyDownGate {
     }
 }
 
+/// A key pressed with the TurnOver key and still held when that is let go: its repeats are the rest of one press, not
+/// the plain key (15 Dec 2026, macOS 27.2.1: Caps Lock up 54 ms after Q, and Q's first repeat 190 ms later typed a "q"
+/// into the text box Quick Nav had just left). Kept on the keyboard thread; a fresh press starts over.
+nonisolated public struct ReaderChordRepeats {
+    private var pressed = Set<Int64>()
+    public init() {}
+
+    /// A key going down; true when it goes nowhere.
+    public mutating func drops(code: Int64, withReaderKey: Bool, isRepeat: Bool) -> Bool {
+        if isRepeat { return !withReaderKey && pressed.contains(code) }
+        if withReaderKey { pressed.insert(code) } else { pressed.remove(code) }
+        return false
+    }
+}
+
 /// The keys that went to the application as another key (a system prompt's Return as Space, 26 Nov 2026), kept on the
 /// keyboard thread from the press to the release: the application saw the other key go down, so it must see that key
 /// come up, whatever the tap is doing by then (the keypad's commands, a main thread that has stopped, a tap that was
