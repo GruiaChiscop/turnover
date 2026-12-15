@@ -192,11 +192,7 @@ extension BrowseModeDocument {
             }
             // Into a player, say so (a page that puts the focus on its player by itself must not leave the letters
             // silently going to the page).
-            let wanted = shouldPassThrough(event.obj)
-            Log.io("browse mode: focus on \(event.obj.axRole) wants \(wanted ? "focus" : "browse") mode (editable \(event.obj.states.contains(.editable)), manual \(disableAutoPassThrough))")
-            // Said (or its sound) whenever TurnOver switches by itself, as NVDA: a silent switch on a list or table left
-            // H and K doing nothing (8 Oct 2026).
-            setPassThrough(wanted, announce: true)
+            followFocusMode(event.obj)
             // Follow the focus with the virtual caret.
             if !event.obj.isSameElement(as: webArea) {
                 lastFocusElement = event.obj.element

@@ -31,7 +31,7 @@ extension BrowseModeDocument {
         // by any other way (a heading key) left the flag set, so F onto the Prompt next switched to nothing and the
         // letters typed were kept from the page (15 Nov 2026, log 2074 to 2082). Every by-hand switch to browse mode
         // already sets it false first; a switch to focus mode sets it itself after this.
-        if !on { disableAutoPassThrough = false }
+        if !on { disableAutoPassThrough = false; focusModeForPicker = false }
         guard passThrough != on else { return }
         ModeAnnouncement.begin()
         defer { ModeAnnouncement.end() }
@@ -46,15 +46,28 @@ extension BrowseModeDocument {
         focus ? Tones.focusMode() : Tones.browseMode()
     }
 
+    /// The mode a new focus asks for. Chromium's calendar, once open, has the arrows whatever the automatic focus mode
+    /// setting says: in browse mode they moved on the page behind it (Brave, 15 Dec 2026). Closing it puts the focus on
+    /// its button, and the mode from before comes back.
+    package func followFocusMode(_ obj: TurnOverObject) {
+        let inPicker = WebDateField.isInPicker(obj.element)
+        // With the setting off, shouldPassThrough keeps the mode there is: the calendar's own has to end here.
+        let pickerClosed = focusModeForPicker && !inPicker && !config.virtualBuffers.autoFocusMode
+        let wanted = inPicker || (!pickerClosed && shouldPassThrough(obj))
+        Log.io("browse mode: focus on \(obj.axRole) wants \(wanted ? "focus" : "browse") mode (editable \(obj.states.contains(.editable)), manual \(disableAutoPassThrough)\(inPicker ? ", in an open calendar" : ""))")
+        let entering = inPicker && !passThrough
+        // Said (or its sound) whenever TurnOver switches by itself, as NVDA: a silent switch on a list or table left
+        // H and K doing nothing (8 Oct 2026).
+        setPassThrough(wanted, announce: true)
+        if entering { focusModeForPicker = true }
+    }
+
     /// NVDA: shouldPassThrough — an editable or otherwise interactive focus means focus mode.
     public func shouldPassThrough(_ obj: TurnOverObject, caret: Bool = false) -> Bool {
         if disableAutoPassThrough { return passThrough }
         if !(caret ? config.virtualBuffers.autoPassThroughOnCaretMove : config.virtualBuffers.autoFocusMode) { return passThrough }   // NVDA: automatic focus mode off
         if obj.axRole == "AXWebArea" { return false }
         if Self.inPlayerOrApplication(obj.element) { return true }
-        // Chromium's calendar is open: the arrows choose a day there. In browse mode they moved on the page behind it
-        // (Brave, 15 Dec 2026). Closing it puts the focus on its button, and browse mode comes back.
-        if !caret, WebDateField.isInPicker(obj.element) { return true }
         let s = obj.states
         if s.contains(.editable) && !s.contains(.unavailable) { return true }
         switch obj.role {
