@@ -484,8 +484,9 @@ public final class BrowseModeDocument: ScriptableObject {
     var lastBoundaryStop: BoundaryStop?
     /// The stop the position was on when this press began, in its own direction: the next stop at the same place follows it.
     var boundaryPrior: BoundaryStop?
-    /// Looking for the page's heading levels, once at a time (BrowseModeHeadingLevels).
+    /// Asking for the page's heading levels, once at a time, and the next wait for them (BrowseModeHeadingLevels).
     var awaitingHeadingLevels = false
+    var headingLevelWait: Double?
 
     /// `byMove`: the reading moved there by line, word or character, so what it left is said ("out of list"); a jump
     /// (quick navigation, the top of the page) says what it lands in, never what it left, as NVDA (8 Dec 2026).

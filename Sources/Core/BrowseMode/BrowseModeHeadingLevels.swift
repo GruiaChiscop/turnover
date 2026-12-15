@@ -1,52 +1,39 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Browse mode: a page whose headings came without their levels.
 //
-// Chromium gives a page's whole tree, heading levels included, about two seconds after a screen reader asks for it, and
-// until then a heading is only "heading". The page's copy, read 0.2 s after Brave or Claude came to the front, kept that
-// until something else had it read again. Once the levels never came: TurnOver had asked while VoiceOver was still
-// quitting, which took it over six seconds, and Claude said "heading" for eleven minutes; asked only once for each app,
-// it was not asked again (15 Dec 2026, macOS 27.2.1; that VoiceOver's quitting undid the request is inferred).
+// Chromium gives a page's whole tree, heading levels included, two seconds after AXEnhancedUserInterface is set, and
+// until then a heading is only "heading". The request can be lost: Chromium ignores it while VoiceOver is on, and drops
+// it when VoiceOver goes off or clears the attribute (chrome_browser_application_mac.mm, read 15 Dec 2026). TurnOver
+// asked once for each app, so Claude said "heading" for eleven minutes (macOS 27.2.1). No notification comes with the
+// levels (tried in Brave three times), so the copy itself tells: without levels it is not whole, and the app is asked
+// again and the page read once more when the answer is due.
 import Foundation
 import ApplicationServices
 import TurnOverAX
 
 extension BrowseModeDocument {
-    private static let lookEvery = 0.25
-    /// Asking starts Chromium's two seconds over, so it is not asked more often than this.
-    private static let looksBetweenAsks = 16
-    private static let mostLooks = 96
+    /// Chromium's two seconds, and a little for the tree to come. Asking again sooner would start them over.
+    package static var wholeTreeDelay = 2.5
+    /// Each request without an answer doubles the wait, up to this.
+    private static let longestWait = 40.0
 
-    /// After each reading of the page: with no level known, one heading is asked for its own until it has it, and the page
-    /// is read again then.
-    func awaitHeadingLevels() {
-        guard !awaitingHeadingLevels, buffer.headingWithoutLevel != nil else { return }
+    /// After each reading of the page.
+    func askForMissingHeadingLevels() {
+        guard buffer.headingWithoutLevel else { headingLevelWait = nil; return }
+        guard !awaitingHeadingLevels else { return }
+        let wait = headingLevelWait ?? Self.wholeTreeDelay
+        headingLevelWait = min(wait * 2, Self.longestWait)
         awaitingHeadingLevels = true
-        lookForHeadingLevel(look: 1, epoch: pageGeneration)
-    }
-
-    private func lookForHeadingLevel(look: Int, epoch: Int) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.lookEvery) { [weak self] in
+        Log.io("browse mode: the page's headings have no levels; the app is asked for its whole tree, and the page read again in \(wait) s")
+        Self.askForWholeTree(pid: webArea.pid)
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
             guard let self else { return }
-            guard look <= Self.mostLooks, pageGeneration == epoch, let heading = buffer.headingWithoutLevel else {
-                awaitingHeadingLevels = false
+            awaitingHeadingLevels = false
+            guard API.focusTreeInterceptor === self, !pageSilent else {
+                buffer.isDirty = true   // read again when the page is back
                 return
             }
-            // In another app or page nothing is asked; the looking goes on when this one is back.
-            guard API.focusTreeInterceptor === self, !pageSilent, !buffer.isLoading else {
-                return lookForHeadingLevel(look: look, epoch: epoch)
-            }
-            if let level = heading.attr(kAXValueAttribute) as? NSNumber, level.intValue >= 1 {
-                Log.io("browse mode: the headings have their levels after \(Double(look) * Self.lookEvery) s; the page is read again")
-                awaitingHeadingLevels = false
-                buffer.build()
-                return
-            }
-            if look % Self.looksBetweenAsks == 0 {
-                Log.io("browse mode: the headings still have no levels; the app is asked for its whole tree again")
-                Self.askForWholeTree(pid: webArea.pid)
-                buffer.build()   // the heading looked at may be gone from the page
-            }
-            lookForHeadingLevel(look: look + 1, epoch: epoch)
+            buffer.build()
         }
     }
 
