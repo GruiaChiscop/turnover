@@ -1737,10 +1737,21 @@ func webBufferTests() {
             said = []
             Speech.speakObject(ObjectFactory.make(AXReplay.element(20)), reason: .focus)
             check(!said.isEmpty && !said.joined().contains("empty"), "the table: \(said)")
-            for id in [20, 21, 30, 41] {
-                check(page.shouldPassThrough(ObjectFactory.make(AXReplay.element(id))), "the arrows go to the open picker: \(id)")
+            let automatic = config.virtualBuffers.autoFocusMode
+            defer { config.virtualBuffers.autoFocusMode = automatic }
+            for setting in [true, false] {   // 16 Dec 2026: with automatic focus mode off the arrows stayed on the page
+                config.virtualBuffers.autoFocusMode = setting
+                for id in [20, 30, 21, 41] {
+                    page.followFocusMode(ObjectFactory.make(AXReplay.element(id)))
+                    check(page.passThrough, "the arrows go to the open picker: \(id), setting \(setting)")
+                }
+                page.followFocusMode(ObjectFactory.make(AXReplay.element(13)))
+                check(!page.passThrough, "closed, its button: browse mode again, setting \(setting)")
             }
-            check(!page.shouldPassThrough(ObjectFactory.make(AXReplay.element(13))), "its button: browse mode again")
+            page.setPassThrough(true, announce: false)
+            page.followFocusMode(ObjectFactory.make(AXReplay.element(30)))
+            page.followFocusMode(ObjectFactory.make(AXReplay.element(13)))
+            check(page.passThrough, "focus mode from before the picker stays, automatic focus mode off")
             let hour = Speech.objectPropertiesSpeech(ObjectFactory.make(AXReplay.element(41)), reason: .focus)
             check(hour.contains("10") && !hour.contains("selected"), "an hour: \(hour)")
             let today = Speech.objectPropertiesSpeech(ObjectFactory.make(AXReplay.element(30)), reason: .focus)

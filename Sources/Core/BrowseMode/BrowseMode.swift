@@ -490,6 +490,8 @@ public final class BrowseModeDocument: ScriptableObject {
     /// NVDA+Shift+Space: single-letter navigation on or off for this page (off: the letters go to the page).
     public var singleLetterNavigation = true
     public var disableAutoPassThrough = false
+    /// Focus mode came on for Chromium's open calendar only, and goes off when it closes.
+    var focusModeForPicker = false
     var lastQuickNavTarget: AXUIElement?
     static let controlRoles: Set<String> = ["AXTextField", "AXTextArea", "AXButton", "AXCheckBox", "AXRadioButton", "AXPopUpButton", "AXComboBox", "AXSlider", "AXIncrementor", "AXMenuButton", "AXLink",
                                             "AXDateField", "AXTimeField", "AXDateTimeArea"]
