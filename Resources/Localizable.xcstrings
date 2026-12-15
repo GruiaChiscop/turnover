@@ -24774,6 +24774,12 @@
         }
       }
     },
+    "The Mac's volume down (VO-Hyphen)" : {
+      "comment" : "A command, as the key list and keyboard help say it"
+    },
+    "The Mac's volume up (VO-Equals)" : {
+      "comment" : "A command, as the key list and keyboard help say it"
+    },
     "The Steam program did not answer." : {
       "comment" : "Game speech status",
       "extractionState" : "stale",
@@ -26586,6 +26592,9 @@
     },
     "The voice rotor includes all voices." : {
 
+    },
+    "The volume can't be changed for this output" : {
+      "comment" : "VO-= or VO-Hyphen, where the sound goes to a display or device without a volume of its own"
     },
     "The ways to help, from telling us what works to writing code, and TurnOver on GitHub" : {
 
@@ -46971,7 +46980,7 @@
       }
     },
     "volume %lld percent" : {
-      "comment" : "The speech volume changed: %lld is the percentage",
+      "comment" : "The Mac's volume key was pressed: %lld is the percentage\nThe speech volume changed: %lld is the percentage",
       "localizations" : {
         "ru" : {
           "variations" : {

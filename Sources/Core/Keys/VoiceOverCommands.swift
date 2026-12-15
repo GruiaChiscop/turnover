@@ -27,6 +27,7 @@ public enum VoiceOverCommands {
         "copy last phrase to clipboard": "vo_copyLast", "read last phrase": "vo_repeatLast", "repeat last phrase": "vo_repeatLast",
         "mute speech toggle": "voiceOverMuteSpeech", "pause or resume speaking": "voiceOverPauseSpeech",
         "increase rate": "speechRateUp", "decrease rate": "speechRateDown", "increase volume": "speechVolumeUp", "decrease volume": "speechVolumeDown",
+        "increase system volume": "vo_volumeUp", "decrease system volume": "vo_volumeDown",
         "increase pitch": "speechPitchUp", "decrease pitch": "speechPitchDown",
         "open notifications guide": "vo_notifications", "open help menu": "vo_helpMenu", "open commands menu": "vo_helpMenu",
         "open item chooser": "vo_itemChooser", "open rotor": "vo_rotor", "open application chooser": "vo_appSummary", "open window chooser": "vo_windowSummary",

@@ -1,6 +1,6 @@
 # VoiceOver keys: every key
 
-This page is made from TurnOver's own command tables (`turnover-coretest --keys-reference`, 14 Dec 2026), so it matches the build it came with. Don't edit it by hand.
+This page is made from TurnOver's own command tables (`turnover-coretest --keys-reference`, 15 Dec 2026), so it matches the build it came with. Don't edit it by hand.
 
 The VoiceOver keys style (the Mac style): VoiceOver's own keys, doing what they do in VoiceOver. **TurnOver** in a key means the TurnOver key: Control and Option together (VO), or Caps Lock. Keys VoiceOver has that aren't listed here go to VoiceOver as usual where VoiceOver reads, and do nothing special where TurnOver reads. Press **VO K** to hear what each key does. Press **Command Control Comma**, then **Slash**, to list the keys that work where you are.
 
@@ -32,8 +32,10 @@ Press Command Control Comma, then V for VoiceOver keys. Install NVDA Keys or JAW
 | TurnOver Backspace | Deletes the tab stop on a ruler (VO-Backspace) |
 | TurnOver C | In a table, the column header (twice, the column from here down); elsewhere the character (twice, phonetically) (VO-C, VO-C-C) |
 | TurnOver D | The Dock (VO-D) |
+| TurnOver Dash | The Mac's volume down (VO-Hyphen) |
 | TurnOver End | In text, the end of the text; elsewhere the last item in the group (VO-End) |
 | TurnOver Enter | In a text field, starts or stops selecting text; elsewhere selects the list or menu item (VO-Return) |
+| TurnOver Equals | The Mac's volume up (VO-Equals) |
 | TurnOver F1 | Says the application and its windows; pressed twice, the application chooser (VO-F1, VO-F1-F1) |
 | TurnOver F10 | Tile visuals (VO-F10): not in TurnOver yet |
 | TurnOver F2 | Says the window's title; pressed twice, the window chooser (VO-F2, VO-F2-F2) |
@@ -138,6 +140,7 @@ Press Command Control Comma, then V for VoiceOver keys. Install NVDA Keys or JAW
 | TurnOver Shift C | Copies the last thing spoken (VO-Shift-C) |
 | TurnOver Shift D | Moves to the desktop (VO-Shift-D) |
 | TurnOver Shift End | In text, the last word in view; elsewhere the last item in the group (VO-Shift-End) |
+| TurnOver Shift Equals | The Mac's volume up (VO-Equals) |
 | TurnOver Shift Escape | Out to the top level of the window (VO-Shift-Escape) |
 | TurnOver Shift F | The find commands: bold, headings, links… (VO-Shift-F) |
 | TurnOver Shift F10 | Moving the caption panel (VO-Shift-F10): not in TurnOver yet |

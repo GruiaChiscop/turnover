@@ -26,6 +26,8 @@ public enum SystemLevelKeys {
     private static var numbers = 0
     /// Tests give levels of their own.
     nonisolated package static let read = Locked<@Sendable (Level) -> Int?>({ $0 == .volume ? outputVolume() : DisplayBrightness.percent() })
+    /// One step up or down, and the level it gave. Tests change no real volume.
+    nonisolated package static let changeVolume = Locked<@Sendable (Bool) -> Int?>({ stepOutputVolume(up: $0) })
 
     // MARK: - Which key
 
@@ -97,6 +99,7 @@ public enum SystemLevelKeys {
     }
 
     package static func pressed(_ level: Level, isRepeat: Bool = false) {
+        commanded = false
         guard announces else { return }
         let request = (latest[level] ?? 0) + 1
         latest[level] = request
@@ -107,6 +110,30 @@ public enum SystemLevelKeys {
             numberSince = nil
             let start = DispatchTime.now()
             queue.async { follow(level, request, since: start, Wait()) }
+        }
+    }
+
+    /// VoiceOver's VO-= and VO-Hyphen: the Mac's volume, a volume key's step up or down. They were bound to nothing and
+    /// made the low tone (the owner, 15 Dec 2026). VoiceOver hears no key it would say a level for, so this always does.
+    public static func stepVolume(up: Bool, isRepeat: Bool) {
+        commanded = true
+        let request = (latest[.volume] ?? 0) + 1
+        latest[.volume] = request
+        if !isRepeat { numberSince = nil }
+        queue.async {
+            let percent = changeVolume.value(up)
+            onMain {
+                guard let percent else {
+                    Log.io("volume command: this output has no volume to change")
+                    if !isRepeat { Speech.speakMessage(String(localized: "The volume can't be changed for this output", comment: "VO-= or VO-Hyphen, where the sound goes to a display or device without a volume of its own")) }
+                    return
+                }
+                if !isRepeat { say(.volume, percent, for: request) }
+            }
+        }
+        if isRepeat {
+            sayHeld(.volume)
+            look(.volume, request, after: heldGap, held: true)
         }
     }
 
@@ -171,12 +198,15 @@ public enum SystemLevelKeys {
         return true
     }
 
+    /// The level is changing by TurnOver's own command, not by a key VoiceOver hears too.
+    private static var commanded = false
+
     /// Tests stand in for the app having taken the reading.
     package static var turnOverReads: () -> Bool = { Core.turnOverReads }
 
     /// VoiceOver says these keys itself wherever its voice is heard.
     private static var announces: Bool {
-        announces(turnOverReads: turnOverReads(), voiceOverVoice: Speech.usesVoiceOverVoice,
+        commanded || announces(turnOverReads: turnOverReads(), voiceOverVoice: Speech.usesVoiceOverVoice,
                   voiceOverOn: Speech.voiceOverEnabledForOutput() && !Speech.voiceOverGoneForOutput)
     }
     nonisolated package static func announces(turnOverReads: Bool, voiceOverVoice: Bool, voiceOverOn: Bool) -> Bool {
@@ -195,18 +225,50 @@ public enum SystemLevelKeys {
         return Int((min(1, value) * 100).rounded())
     }
 
-    /// The default output's volume, as the menu bar's slider has it. Nil where the output has none (some HDMI displays).
-    nonisolated private static func outputVolume() -> Int? {
+    /// The next of the volume keys' sixteen steps. A level between two steps goes to the nearest one that way.
+    nonisolated package static func stepped(_ volume: Float, up: Bool) -> Float {
+        let steps = volume * 16
+        let next = up ? (steps + 0.01).rounded(.down) + 1 : (steps - 0.01).rounded(.up) - 1
+        return min(16, max(0, next)) / 16
+    }
+
+    nonisolated private static func outputAddress(_ selector: AudioObjectPropertySelector) -> AudioObjectPropertyAddress {
+        AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeOutput, mElement: kAudioObjectPropertyElementMain)
+    }
+
+    nonisolated private static func outputDevice() -> AudioObjectID? {
         var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
                                                  mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
         var device = AudioObjectID(kAudioObjectUnknown), size = UInt32(MemoryLayout<AudioObjectID>.size)
         guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &device) == noErr,
               device != kAudioObjectUnknown else { return nil }
-        address.mSelector = kAudioHardwareServiceDeviceProperty_VirtualMainVolume
-        address.mScope = kAudioObjectPropertyScopeOutput
-        var volume: Float32 = -1
-        size = UInt32(MemoryLayout<Float32>.size)
+        return device
+    }
+
+    /// As the menu bar's slider has it. Nil where the output has none (some HDMI displays).
+    nonisolated private static func volume(of device: AudioObjectID) -> Float? {
+        var address = outputAddress(kAudioHardwareServiceDeviceProperty_VirtualMainVolume)
+        var volume: Float32 = -1, size = UInt32(MemoryLayout<Float32>.size)
         guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &volume) == noErr else { return nil }
-        return percent(volume)
+        return volume
+    }
+
+    nonisolated private static func outputVolume() -> Int? {
+        outputDevice().flatMap { volume(of: $0) }.flatMap { percent($0) }
+    }
+
+    nonisolated private static func stepOutputVolume(up: Bool) -> Int? {
+        guard let device = outputDevice(), let now = volume(of: device), percent(now) != nil else { return nil }
+        var address = outputAddress(kAudioHardwareServiceDeviceProperty_VirtualMainVolume)
+        var settable: DarwinBoolean = false
+        guard AudioObjectIsPropertySettable(device, &address, &settable) == noErr, settable.boolValue else { return nil }
+        var next = Float32(stepped(now, up: up))
+        guard AudioObjectSetPropertyData(device, &address, 0, nil, UInt32(MemoryLayout<Float32>.size), &next) == noErr else { return nil }
+        // Louder is heard again, as with the volume key. An output without a mute only refuses this.
+        if up {
+            var mute = outputAddress(kAudioDevicePropertyMute), off: UInt32 = 0
+            if AudioObjectHasProperty(device, &mute) { AudioObjectSetPropertyData(device, &mute, 0, nil, UInt32(MemoryLayout<UInt32>.size), &off) }
+        }
+        return percent(next)
     }
 }

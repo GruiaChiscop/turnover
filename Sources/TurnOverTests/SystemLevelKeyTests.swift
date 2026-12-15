@@ -64,12 +64,30 @@ func systemLevelKeyTests() {
         _ = wait.shouldSay(10, after: 0)
         check(!wait.shouldSay(20, after: 0.2) && wait.shouldSay(30, after: 0.25), "never still")
     }
+    test("System level keys: VO-= and VO-Hyphen are the Mac's volume, in the volume keys' steps") {
+        let style = config.general.keyboardStyle
+        defer { config.general.keyboardStyle = style; KeySettings.refresh() }
+        config.general.keyboardStyle = "mac"
+        KeySettings.refresh()
+        let keys = VoiceOverKeysPlugin()
+        for (key, name) in [("kb:turnover+=", "vo_volumeUp"), ("kb:turnover+shift+=", "vo_volumeUp"), ("kb:turnover+-", "vo_volumeDown")] {
+            expect(KeyboardGesture(identifier: key).flatMap { keys.script(for: $0)?.name }, name, key)
+        }
+        expect(SystemLevelKeys.stepped(0.5, up: true), 0.5625)
+        expect(SystemLevelKeys.stepped(0.5, up: false), 0.4375)
+        expect(SystemLevelKeys.stepped(0.53, up: true), 0.5625, "between two steps")
+        expect(SystemLevelKeys.stepped(0.53, up: false), 0.5, "between two steps")
+        check(SystemLevelKeys.stepped(1, up: true) == 1 && SystemLevelKeys.stepped(0, up: false) == 0, "the ends")
+        var volume: Float = 0
+        for _ in 0..<16 { volume = SystemLevelKeys.stepped(volume, up: true) }
+        expect(volume, 1, "sixteen steps")
+    }
     test("System level keys: a press is said at once, a held key all the way, and a late change is put right") {
-        let sink = Speech.sink, read = SystemLevelKeys.read.value, reads = SystemLevelKeys.turnOverReads
+        let sink = Speech.sink, read = SystemLevelKeys.read.value, change = SystemLevelKeys.changeVolume.value, reads = SystemLevelKeys.turnOverReads
         let coexisting = Speech.coexistingForOutput, driver = Speech.enqueueTestDriver
         defer {
             Speech.enqueueTestDriver = driver
-            Speech.sink = sink; SystemLevelKeys.read.value = read; SystemLevelKeys.turnOverReads = reads
+            Speech.sink = sink; SystemLevelKeys.read.value = read; SystemLevelKeys.changeVolume.value = change; SystemLevelKeys.turnOverReads = reads
             Speech.coexistingForOutput = coexisting
         }
         var said: [String] = []
@@ -110,6 +128,26 @@ func systemLevelKeyTests() {
         now.value = 75
         waitFor(2)
         expect(said, ["brightness 69 percent", "brightness 75 percent"], "a late change")
+
+        // TurnOver's own command is said even where VoiceOver would say its keys.
+        said = []
+        now.value = 50
+        SystemLevelKeys.turnOverReads = { false }
+        SystemLevelKeys.changeVolume.value = { up in now.value += up ? 6 : -6; return now.value }
+        SystemLevelKeys.stepVolume(up: true, isRepeat: false)
+        waitFor(1)
+        expect(said, ["volume 56 percent"], "VO-=")
+        SystemLevelKeys.stepVolume(up: false, isRepeat: true)
+        waitFor(2)
+        expect(said, ["volume 56 percent", "50"], "held")
+        run(0.2)
+        expect(said.count, 2, "said once")
+        said = []
+        SystemLevelKeys.changeVolume.value = { _ in nil }
+        SystemLevelKeys.stepVolume(up: true, isRepeat: false)
+        waitFor(1)
+        expect(said, ["The volume can't be changed for this output"], "no volume")
+        SystemLevelKeys.turnOverReads = { true }
 
         said = []
         SystemLevelKeys.read.value = { _ in nil }

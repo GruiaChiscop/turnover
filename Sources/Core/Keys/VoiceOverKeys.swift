@@ -78,6 +78,9 @@ public final class VoiceOverKeysPlugin: GlobalPlugin {
             Speech.repeatLastSpoken()
         }
         add("copyLast", String(localized: "Copies the last thing spoken (VO-Shift-C)", comment: "A command, as the key list and keyboard help say it"), ["kb:turnover+shift+c"]) { _ in Speech.copyLastSpoken() }
+        // (VoiceOver has VO-Shift-Hyphen for this too; here that is the Screen Curtain.)
+        add("volumeUp", String(localized: "The Mac's volume up (VO-Equals)", comment: "A command, as the key list and keyboard help say it"), ["kb:turnover+=", "kb:turnover+shift+="]) { g in SystemLevelKeys.stepVolume(up: true, isRepeat: g.isRepeat) }
+        add("volumeDown", String(localized: "The Mac's volume down (VO-Hyphen)", comment: "A command, as the key list and keyboard help say it"), ["kb:turnover+-"]) { g in SystemLevelKeys.stepVolume(up: false, isRepeat: g.isRepeat) }
         add("appSummary", String(localized: "Says the application and its windows; pressed twice, the application chooser (VO-F1, VO-F1-F1)", comment: "A command, as the key list and keyboard help say it"), ["kb:turnover+f1"]) { _ in
             if ScriptHandler.lastScriptRepeatCount > 0 { DispatchQueue.main.async { ApplicationChooser.open() }; return }
             guard let pid = API.focusPid, let app = NSRunningApplication(processIdentifier: pid) else { return }
