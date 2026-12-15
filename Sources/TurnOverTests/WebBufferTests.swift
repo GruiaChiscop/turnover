@@ -690,7 +690,8 @@ func webBufferTests() {
         let expected = (1...3).map { id -> (String, [String]) in
             let obj = ObjectFactory.make(AXReplay.element(id))
             let label = obj.name.isEmpty ? (obj.value ?? "") : obj.name
-            return (label, Speech.objectPropertiesSpeech(obj, reason: .focus).filter { $0 != label })
+            // A text field's line also has its text, which the focus reads by the caret (15 Dec 2026).
+            return (label, Speech.objectPropertiesSpeech(obj, reason: .focus).filter { $0 != label } + (id == 2 ? ["sample"] : []))
         }
         let buffer = WebBuffer(webArea: root)
         buffer.build(); waitForBuffer(buffer)
@@ -1528,6 +1529,153 @@ func webBufferTests() {
             page.position = buffer.offset(of: AXReplay.element(11)) ?? -1
             page.script(named: "moveByLine_back")?.handler(KeyboardGesture(identifier: "kb:upArrow")!)
             check(said.joined(separator: ", ").contains(Phrases.percent(60)), "the page has the new value: \(said)")
+        }
+    }
+
+    // 15 Dec 2026: arrowing onto a filled field said its name and "edit", not what was in it.
+    test("form fields: a line says the field's text or placeholder, read only, the error, the chosen option and the group's name") {
+        func form(_ name: String) -> AXFixture {
+            AXFixture(app: "Public sample", bundle: "test.form", recorded: "", root: 0, application: 1, focus: 0, nodes: [
+                .init(id: 1, attrs: ["AXRole": .string("AXApplication"), "AXTitle": .string("Public sample"), "AXChildren": .elements([0])]),
+                .init(id: 0, attrs: ["AXRole": .string("AXWebArea"), "AXURL": .url("https://example.com/form"), "AXParent": .element(1),
+                                     "AXChildren": .elements([15, 10, 11, 12, 13, 14, 20, 30, 40]), "AXReplayReadOnlyAttributes": .strings(["AXValue"])]),
+                .init(id: 10, attrs: ["AXRole": .string("AXTextField"), "AXTitle": .string("Name"), "AXValue": .string(name), "AXParent": .element(0)]),
+                .init(id: 11, attrs: ["AXRole": .string("AXTextField"), "AXTitle": .string("City"), "AXValue": .string(""), "AXPlaceholderValue": .string("Where you live"), "AXParent": .element(0)]),
+                .init(id: 12, attrs: ["AXRole": .string("AXTextField"), "AXTitle": .string("Code"), "AXValue": .string("A7"), "AXParent": .element(0),
+                                      "AXReplayReadOnlyAttributes": .strings(["AXValue"])]),
+                .init(id: 13, attrs: ["AXRole": .string("AXTextField"), "AXTitle": .string("Year"), "AXValue": .string("20x"), "AXInvalid": .string("true"),
+                                      "AXErrorMessageElements": .elements([15]), "AXParent": .element(0)]),
+                .init(id: 14, attrs: ["AXRole": .string("AXTextField"), "AXSubrole": .string("AXSecureTextField"), "AXTitle": .string("Password"), "AXValue": .string("hidden"), "AXParent": .element(0)]),
+                .init(id: 15, attrs: ["AXRole": .string("AXGroup"), "AXParent": .element(0), "AXChildren": .elements([150])]),
+                .init(id: 150, attrs: ["AXRole": .string("AXStaticText"), "AXValue": .string("Only digits"), "AXParent": .element(15)]),
+                // A list box: one option has its words as its value, the other only as its title, as Safari gives them.
+                .init(id: 20, attrs: ["AXRole": .string("AXList"), "AXTitle": .string("Colour"), "AXParent": .element(0), "AXChildren": .elements([21, 22])]),
+                .init(id: 21, attrs: ["AXRole": .string("AXStaticText"), "AXValue": .string("Red"), "AXParent": .element(20)]),
+                .init(id: 22, attrs: ["AXRole": .string("AXStaticText"), "AXTitle": .string("Blue"), "AXValue": .string(""), "AXSelected": .bool(true), "AXParent": .element(20)]),
+                .init(id: 30, attrs: ["AXRole": .string("AXRadioGroup"), "AXDescription": .string("Size"), "AXParent": .element(0), "AXChildren": .elements([31])]),
+                .init(id: 31, attrs: ["AXRole": .string("AXRadioButton"), "AXTitle": .string("Small"), "AXValue": .number(0), "AXParent": .element(30)]),
+                // A legend is read as text already: the group's name is not said as well.
+                .init(id: 40, attrs: ["AXRole": .string("AXGroup"), "AXSubrole": .string("AXFieldset"), "AXDescription": .string("Delivery"), "AXParent": .element(0), "AXChildren": .elements([41])]),
+                .init(id: 41, attrs: ["AXRole": .string("AXStaticText"), "AXValue": .string("Delivery"), "AXParent": .element(40)]),
+            ])
+        }
+        withFixturePage(form("Ana")) { buffer, page, _ in
+            let order = config.documentFormatting.roleOrder
+            config.documentFormatting.roleOrder = "before"
+            defer { config.documentFormatting.roleOrder = order }
+            @MainActor func line(_ word: String) -> String {
+                page.position = 0
+                for _ in 0..<12 {
+                    var said: [String] = []
+                    Speech.sink = { said.append($0) }
+                    page.script(named: "moveByLine_forward")?.handler(KeyboardGesture(identifier: "kb:downArrow")!)
+                    let line = said.joined(separator: ", ")
+                    if line.contains(word) { return line }
+                }
+                return "nothing said for \(word)"
+            }
+            expect(line("Name"), "edit Name, Ana")
+            expect(line("City"), "edit City, Where you live")
+            expect(line("Code"), "edit Code, read only, A7")
+            expect(line("Year"), "edit Year, invalid entry, 20x, Only digits")
+            check(!line("Password").contains("hidden"), "never a password: \(line("Password"))")
+            check(!line("Red").contains("selected"), line("Red"))
+            check(line("Blue").contains("Blue") && line("Blue").contains("selected"), line("Blue"))
+            check(line("Small").contains("Size, grouping"), line("Small"))
+            expect(line("Delivery").components(separatedBy: "Delivery").count, 2, "once: \(line("Delivery"))")
+            check(line("Delivery").contains("grouping"), line("Delivery"))
+
+            // Typed in focus mode: the page has the new text on the way back.
+            API.setFocusObject(ObjectFactory.make(AXReplay.element(10)), ancestors: [], interceptor: page)
+            page.setPassThrough(true, announce: false)
+            AXReplay.load(form("Maria"))
+            page.handleEvent(Event(.valueChange, ObjectFactory.make(AXReplay.element(10)))) {}
+            page.setPassThrough(false, announce: false)
+            waitForBuffer(buffer)
+            check(line("Name").contains("Maria"), line("Name"))
+        }
+    }
+
+    // 15 Dec 2026: Chromium's date was read as it is stored, Safari's as five lines with "slash" between the numbers.
+    test("date fields: one line in both browsers, its date in words, its parts by the keyboard") {
+        func part(_ id: Int, _ parent: Int, _ name: String, _ value: Int?) -> AXFixture.Node {
+            var attrs: [String: AXFixture.Value] = ["AXRole": .string("AXIncrementor"), "AXTitle": .string(name), "AXParent": .element(parent)]
+            attrs["AXValue"] = .number(Double(value ?? 0))   // Chromium: 0 while it is empty
+            if let value { attrs["AXValueDescription"] = .string(String(value)) }
+            return .init(id: id, attrs: attrs)
+        }
+        func text(_ id: Int, _ parent: Int, _ words: String) -> AXFixture.Node {
+            .init(id: id, attrs: ["AXRole": .string("AXStaticText"), "AXValue": .string(words), "AXParent": .element(parent)])
+        }
+        func field(_ id: Int, _ role: String, _ name: String, value: String?, kids: [Int]) -> [AXFixture.Node] {
+            var attrs: [String: AXFixture.Value] = ["AXRole": .string(role), "AXTitle": .string(name), "AXParent": .element(0), "AXChildren": .elements([id + 1])]
+            if let value { attrs["AXValue"] = .string(value) }
+            return [.init(id: id, attrs: attrs),
+                    .init(id: id + 1, attrs: ["AXRole": .string("AXGroup"), "AXParent": .element(id), "AXChildren": .elements(kids)])]
+        }
+        var nodes: [AXFixture.Node] = [
+            .init(id: 1, attrs: ["AXRole": .string("AXApplication"), "AXTitle": .string("Public sample"), "AXChildren": .elements([0])]),
+            .init(id: 0, attrs: ["AXRole": .string("AXWebArea"), "AXURL": .url("https://example.com/dates"), "AXParent": .element(1),
+                                 "AXChildren": .elements([2, 10, 20, 30, 40]), "AXReplayReadOnlyAttributes": .strings(["AXValue"])]),
+            text(2, 0, "Start"),
+        ]
+        nodes += field(10, "AXDateField", "Arrival", value: "2026-12-15", kids: [12, 13, 14, 15, 16])
+        nodes += [part(12, 11, "Day Arrival", 15), text(13, 11, "/"), part(14, 11, "Month Arrival", 12), text(15, 11, "/"), part(16, 11, "Year Arrival", 2026)]
+        nodes += field(20, "AXTimeField", "Hour", value: "10:30", kids: [22, 23, 24])
+        nodes += [part(22, 21, "Hours Hour", 10), text(23, 21, ":"), part(24, 21, "Minutes Hour", 30)]
+        // Safari's, empty and half filled.
+        nodes += field(30, "AXDateTimeArea", "Departure", value: nil, kids: [32, 33, 34, 35, 36])
+        nodes += [part(32, 31, "day", nil), text(33, 31, "/"), part(34, 31, "month", nil), text(35, 31, "/"), part(36, 31, "year", nil)]
+        nodes += field(40, "AXDateTimeArea", "Return", value: nil, kids: [42, 43, 44])
+        nodes += [part(42, 41, "day", 3), text(43, 41, "/"), part(44, 41, "month", nil)]
+        let fixture = AXFixture(app: "Public sample", bundle: "test.form", recorded: "", root: 0, application: 1, focus: 0, nodes: nodes)
+        withFixturePage(fixture) { buffer, page, _ in
+            let order = config.documentFormatting.roleOrder
+            config.documentFormatting.roleOrder = "after"
+            defer { config.documentFormatting.roleOrder = order }
+            expect(buffer.lines.count, 5, "a line each: \(buffer.text)")
+            var lines: [String] = []
+            page.position = 0
+            for _ in 0..<4 {
+                var said: [String] = []
+                Speech.sink = { said.append($0) }
+                page.script(named: "moveByLine_forward")?.handler(KeyboardGesture(identifier: "kb:downArrow")!)
+                lines.append(said.joined(separator: ", "))
+            }
+            check(lines[0].hasPrefix("Arrival") && lines[0].contains("date editor") && lines[0].contains("December") && lines[0].contains("2026"), lines[0])
+            check(!lines[0].contains("2026-12-15"), lines[0])
+            check(lines[1].contains("time editor") && lines[1].contains("10:30"), lines[1])
+            check(lines[2].contains("Departure") && lines[2].contains("date editor") && lines[2].contains("blank"), lines[2])
+            check(lines[3].contains("day 3") && lines[3].contains("month blank"), lines[3])
+
+            // Safari's moment is said only when it is the date shown.
+            let moment = Calendar(identifier: .gregorian).date(from: DateComponents(year: 2026, month: 12, day: 15))!
+            check(WebDateField.words(for: moment, shown: ["15", "12", "2026"])?.contains("December") == true, "the date in words")
+            check(WebDateField.words(for: moment, shown: ["14", "12", "2026"]) == nil, "not another day")
+
+            // A part says itself; the field's name is said once, on entering it.
+            let day = ObjectFactory.make(AXReplay.element(12))
+            expect(day.name, "Day")
+            expect(day.value, "15")
+            expect(ObjectFactory.make(AXReplay.element(32)).value, "blank")
+            check(ObjectFactory.make(AXReplay.element(10)).isPresentableFocusAncestor, "the field is said on entering it")
+
+            // Just emptied, Chromium's part says "0"; an hour of midnight says "00".
+            for (held, wanted) in [("0", "blank"), ("00", "00")] {
+                AXReplay.load(AXFixture(app: "Public sample", bundle: "test.form", recorded: "", root: 0, application: nil, focus: nil, nodes: [
+                    .init(id: 0, attrs: ["AXRole": .string("AXTimeField"), "AXTitle": .string("Hour"), "AXChildren": .elements([1])]),
+                    .init(id: 1, attrs: ["AXRole": .string("AXIncrementor"), "AXTitle": .string("Hours Hour"), "AXParent": .element(0), "AXValue": .number(0),
+                                         "AXValueDescription": .string(held), "AXPlaceholderValue": .string("--")]),
+                ]))
+                expect(ObjectFactory.make(AXReplay.element(1)).value, wanted)
+            }
+            AXReplay.load(fixture)
+
+            // Enter puts the keyboard on the first part, in focus mode.
+            page.position = buffer.offset(of: AXReplay.element(10)) ?? -1
+            page.script(named: "activatePosition")?.handler(KeyboardGesture(identifier: "kb:enter")!)
+            check(page.passThrough, "focus mode")
+            check(AXReplay.sets.contains { $0.0 == 12 }, "the day has the keyboard: \(AXReplay.sets)")
         }
     }
 

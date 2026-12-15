@@ -66,6 +66,8 @@ extension BrowseModeDocument {
     /// it, else the element itself.
     func focusPlace(of element: AXUIElement) -> AXUIElement {
         if let h = currentHiddenFocus, let c = h.control, c.isSame(element) { return h.container }
+        // A date's day or month is not in the copy: the field is.
+        if let field = WebDateField.field(of: element) { return field }
         return element
     }
 

@@ -706,13 +706,13 @@ public final class WebBuffer {
         frames = []; edgeChain = []; current = []; currentElement = nil; pendingEntering = []; containerStack = []; tableRowStack = []; linkDepth = 0
     }
 
-    static let controlRoles: Set<String> = ["AXButton", "AXPopUpButton", "AXComboBox", "AXTextField", "AXTextArea", "AXCheckBox", "AXRadioButton", "AXMenuItem", "AXSlider", "AXMenuButton", "AXIncrementor", "AXDisclosureTriangle", "AXColorWell", "AXDateField", "AXTimeField"]
-    static let blockRoles: Set<String> = ["AXGroup", "AXWebArea", "AXHeading", "AXList", "AXTable", "AXRow", "AXOutline", "AXScrollArea", "AXSplitGroup", "AXTabGroup", "AXToolbar", "AXLayoutArea", "AXGrid", "AXLandmark", "AXBlockQuote", "AXDocument", "AXCell"]
+    static let controlRoles: Set<String> = ["AXButton", "AXPopUpButton", "AXComboBox", "AXTextField", "AXTextArea", "AXCheckBox", "AXRadioButton", "AXMenuItem", "AXSlider", "AXMenuButton", "AXIncrementor", "AXDisclosureTriangle", "AXColorWell", "AXDateField", "AXTimeField", "AXDateTimeArea"]
+    static let blockRoles: Set<String> = ["AXGroup", "AXWebArea", "AXHeading", "AXList", "AXTable", "AXRow", "AXOutline", "AXScrollArea", "AXSplitGroup", "AXTabGroup", "AXToolbar", "AXLayoutArea", "AXGrid", "AXLandmark", "AXBlockQuote", "AXDocument", "AXCell", "AXRadioGroup"]
     static let skipRoles: Set<String> = ["AXScrollBar", "AXSplitter", "AXValueIndicator", "AXRuler", "AXHelpTag"]
     static let tableRowRoles: Set<String> = ["AXTable", "AXGrid", "AXRow", "AXCell"]
-    static let announcedContainers: Set<String> = ["AXHeading", "AXList", "AXTable", "AXBlockQuote", "AXMenuBar", "AXToolbar"]
+    static let announcedContainers: Set<String> = ["AXHeading", "AXList", "AXTable", "AXBlockQuote", "AXMenuBar", "AXToolbar", "AXRadioGroup"]
     /// Group subroles announced on entering, as landmarks are: Chromium's dialogs and alerts (Day 3, 10 Oct 2026).
-    static let announcedSubroles: Set<String> = ["AXApplicationDialog", "AXApplicationAlertDialog", "AXApplicationAlert"]
+    static let announcedSubroles: Set<String> = ["AXApplicationDialog", "AXApplicationAlertDialog", "AXApplicationAlert", "AXFieldset"]
 
     /// Whether a plugin profile applies to this page's application (checked once per build).
     private var profiled = false
@@ -785,6 +785,16 @@ public final class WebBuffer {
         }
         let sub = el.string(kAXSubroleAttribute) ?? ""
         switch role {
+        // An option of a list box: which one is chosen. Safari gives a page's own list box (role="listbox") options whose
+        // words are only their title, and nothing was read for them (15 Dec 2026).
+        case "AXStaticText" where frames.last?.role == "AXList" && !iosContent && (el.attr(kAXSelectedAttribute) as? Bool == true || (el.string(kAXValueAttribute) ?? "").isEmpty):
+            let value = el.string(kAXValueAttribute) ?? ""
+            guard let words = value.isEmpty ? el.string(kAXTitleAttribute) : value, !words.isEmpty else { break }
+            flush()
+            currentElement = el
+            addPiece(words.replacingOccurrences(of: "\n", with: " "), el, false)
+            let chosen = el.attr(kAXSelectedAttribute) as? Bool == true
+            flush(control: chosen, fields: chosen ? [State.selected.displayString] : [])
         case "AXStaticText":
             // An iOS app's text (Kindle's own screens, read as a document) carries its words as the description.
             if let v = el.string(kAXValueAttribute).flatMap({ $0.isEmpty ? nil : $0 }) ?? (iosContent ? el.string(kAXDescriptionAttribute) : nil), !v.isEmpty {
@@ -862,7 +872,7 @@ public final class WebBuffer {
             flush()
             let obj = ObjectFactory.make(el)
             let label = obj.name.isEmpty ? (obj.value ?? "") : obj.name
-            let fields = Speech.objectPropertiesSpeech(obj, reason: .focus).filter { $0 != label }
+            let fields = WebFieldDetails.fields(of: obj, label: label, described: Speech.objectPropertiesSpeech(obj, reason: .focus).filter { $0 != label })
             currentElement = el
             addPiece(label.isEmpty ? obj.role.displayString : label, el, false)
             flush(control: true, fields: fields)

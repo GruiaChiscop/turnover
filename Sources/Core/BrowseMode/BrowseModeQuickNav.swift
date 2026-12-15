@@ -20,14 +20,14 @@ extension BrowseModeDocument {
 
     static let quickNavRoles: [String: Set<String>] = [
         "Heading": ["AXHeading"], "Heading1": ["AXHeading"], "Heading2": ["AXHeading"], "Heading3": ["AXHeading"], "Heading4": ["AXHeading"], "Heading5": ["AXHeading"], "Heading6": ["AXHeading"],
-        "Link": ["AXLink"], "Button": ["AXButton", "AXMenuButton", "AXPopUpButton"], "Edit": ["AXTextField", "AXTextArea"], "FormField": ["AXTextField", "AXTextArea", "AXCheckBox", "AXRadioButton", "AXPopUpButton", "AXComboBox", "AXSlider"],
+        "Link": ["AXLink"], "Button": ["AXButton", "AXMenuButton", "AXPopUpButton"], "Edit": ["AXTextField", "AXTextArea"], "FormField": ["AXTextField", "AXTextArea", "AXCheckBox", "AXRadioButton", "AXPopUpButton", "AXComboBox", "AXSlider", "AXIncrementor", "AXDateField", "AXTimeField", "AXDateTimeArea"],
         "List": ["AXList"], "Table": ["AXTable"], "CheckBox": ["AXCheckBox"], "RadioButton": ["AXRadioButton"], "ComboBox": ["AXPopUpButton", "AXComboBox"], "Graphic": ["AXImage"],
         "Landmark": ["AXLandmark"], "BlockQuote": ["AXBlockQuote"],
         "Heading7": ["AXHeading"], "Heading8": ["AXHeading"], "Heading9": ["AXHeading"],
         "ListItem": ["AXListItem"], "Separator": ["AXSplitter"], "EmbeddedObject": ["EmbeddedObject"], "Annotation": ["Annotation"],
         // VoiceOver's (the Mac style).
         "SameLevelHeading": ["AXHeading"], "TextField": ["AXTextField", "AXTextArea"], "RadioGroup": ["AXRadioGroup", "AXRadioButton"],
-        "Control": ["AXButton", "AXTextField", "AXTextArea", "AXCheckBox", "AXRadioButton", "AXPopUpButton", "AXComboBox", "AXSlider", "AXMenuButton", "AXDisclosureTriangle"],
+        "Control": ["AXIncrementor", "AXDateField", "AXTimeField", "AXDateTimeArea", "AXButton", "AXTextField", "AXTextArea", "AXCheckBox", "AXRadioButton", "AXPopUpButton", "AXComboBox", "AXSlider", "AXMenuButton", "AXDisclosureTriangle"],
     ]
 
     package static func differentItem(in indices: Range<Int>, current: Int?, forward: Bool,
@@ -185,7 +185,8 @@ extension BrowseModeDocument {
         // coincide by chance and a heading was skipped. The buffer-offset checks below do that job: code review, 16 Oct 2026.)
         // Nothing from the search: the buffer decides. Chromium's search (the ChatGPT app, Brave) answers nothing going
         // back, and "no previous heading" was said with headings above (a tester, 9 and 13 Oct 2026).
-        guard let target = candidates.first else {
+        // A date's day or month is found as a control of its own: the field is what is on the page's copy.
+        guard let target = candidates.first.map({ WebDateField.field(of: $0) ?? $0 }) else {
             // Kinds the buffer can't find by role (visited links, landmarks …) end as the search said.
             guard BrowseModeDocument.quickNavRoles[q.name] != nil else { wrapOrStop(); return }
             Log.io("browse mode: the page's search found nothing \(forward ? "ahead" : "back"); searching the buffer"); bufferSearch(); return
@@ -299,7 +300,8 @@ extension BrowseModeDocument {
     }
 
 
-    static let tabRoles: Set<String> = ["AXLink", "AXButton", "AXTextField", "AXTextArea", "AXCheckBox", "AXRadioButton", "AXPopUpButton", "AXComboBox", "AXSlider", "AXMenuButton", "AXDisclosureTriangle"]
+    static let tabRoles: Set<String> = ["AXLink", "AXButton", "AXTextField", "AXTextArea", "AXCheckBox", "AXRadioButton", "AXPopUpButton", "AXComboBox", "AXSlider", "AXMenuButton", "AXDisclosureTriangle",
+                                        "AXIncrementor", "AXDateField", "AXTimeField", "AXDateTimeArea"]
 
     /// Whether an offset in the copy falls inside a span (start, end) of it. Pure.
     package static func offset(_ at: Int, isInside span: (Int, Int)) -> Bool { at >= span.0 && at < span.1 }
@@ -334,9 +336,12 @@ extension BrowseModeDocument {
         var x: AXUIElement? = el; var hops = 0
         while let y = x, hops < 5 {
             var settable: DarwinBoolean = false
-            let takesKeyboard = tabRoles.contains(y.role)
+            let role = y.role
+            let takesKeyboard = tabRoles.contains(role)
+            // A date field's first part has the keyboard for it.
+            let y = WebDateField.roles.contains(role) ? WebDateField.parts(of: y).first ?? y : y
             if takesKeyboard, AXUIElementIsAttributeSettable(y, kAXFocusedAttribute as CFString, &settable) == .success, settable.boolValue, body(y) { return }
-            x = y.element(kAXParentAttribute); hops += 1
+            x = x?.element(kAXParentAttribute); hops += 1
         }
     }
 

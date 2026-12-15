@@ -485,11 +485,14 @@ public final class BrowseModeDocument: ScriptableObject {
     public var passThrough = false
     /// A slider was moved in focus mode: the page's copy has its old value, and is read again on the way back.
     var sliderMoved = false
+    /// A field's text or another control's value changed in focus mode: the page's copy is read again on the way back.
+    var controlChanged = false
     /// NVDA+Shift+Space: single-letter navigation on or off for this page (off: the letters go to the page).
     public var singleLetterNavigation = true
     public var disableAutoPassThrough = false
     var lastQuickNavTarget: AXUIElement?
-    static let controlRoles: Set<String> = ["AXTextField", "AXTextArea", "AXButton", "AXCheckBox", "AXRadioButton", "AXPopUpButton", "AXComboBox", "AXSlider", "AXIncrementor", "AXMenuButton", "AXLink"]
+    static let controlRoles: Set<String> = ["AXTextField", "AXTextArea", "AXButton", "AXCheckBox", "AXRadioButton", "AXPopUpButton", "AXComboBox", "AXSlider", "AXIncrementor", "AXMenuButton", "AXLink",
+                                            "AXDateField", "AXTimeField", "AXDateTimeArea"]
     /// The containers the last reading was inside (NVDA: the control field stack between reads).
     var lastChain: [AXUIElement] = []
     /// The last boundary stop by character or word (BoundaryStops.swift).

@@ -172,7 +172,8 @@ nonisolated package struct WebBufferCollection: Sendable {
             }
             let actions = (element.actionNamesResult().value as? [String]) ?? []
             var settable: [String: Bool] = [:]
-            if case .string("AXWebArea") = attributes[kAXRoleAttribute], let value = element.attributeSettableResult(kAXValueAttribute).value { settable[kAXValueAttribute] = value }
+            // A page being edited, and a field that is read only (WebFieldDetails).
+            if case .string(let role) = attributes[kAXRoleAttribute], ["AXWebArea", "AXTextField", "AXTextArea"].contains(role), let value = element.attributeSettableResult(kAXValueAttribute).value { settable[kAXValueAttribute] = value }
             if attributes["AXDisclosing"] != nil, let value = element.attributeSettableResult("AXDisclosing").value { settable["AXDisclosing"] = value }
             guard budget.check() else { return false }
             nodes[key] = AXSnapshot.Node(attributes: attributes, actions: actions, settable: settable)
