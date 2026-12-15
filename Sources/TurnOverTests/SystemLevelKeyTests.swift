@@ -89,7 +89,7 @@ func systemLevelKeyTests() {
         SystemLevelKeys.pressed(.volume)
         waitFor(1)
         expect(said, ["volume 50 percent"], "the press")
-        func held(_ level: Int) { now.value = level; SystemLevelKeys.pressed(.volume, isRepeat: true); run(0.04) }
+        @MainActor func held(_ level: Int) { now.value = level; SystemLevelKeys.pressed(.volume, isRepeat: true); run(0.04) }
         held(56)
         expect(said, ["volume 50 percent", "56"], "held: the number, with the finger still down")
         held(62); held(69)
