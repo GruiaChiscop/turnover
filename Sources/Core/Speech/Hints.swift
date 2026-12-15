@@ -36,6 +36,7 @@ public enum Hints {
         if obj.states.contains(.unavailable) { return "" }
         if let hint = obj.appModule.hint(for: obj) { return hint }
         if let b = NSRunningApplication(processIdentifier: obj.pid)?.bundleIdentifier, let h = forApp(b, obj) { return h }
+        if obj is WebDatePart { return String(localized: "Up and Down change it; Left and Right move between the parts.", comment: "A hint on the day, month or hour of a date or time field") }
         switch obj.role {
         case .button, .toggleButton: return String(localized: "Space presses it.", comment: "A hint, said after a pause on an item")
         case .switchControl: return String(localized: "Space turns it on or off.", comment: "A hint, said after a pause on an item")
