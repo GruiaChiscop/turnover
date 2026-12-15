@@ -58,5 +58,4 @@ package final class SpotifyVolume: Slider {
         return Phrases.percent(percent)
     }
     package override var value: String? { Self.percent(of: element) ?? super.value }
-    package override func valueNow() -> String? { Self.percent(of: element) ?? super.valueNow() }
 }

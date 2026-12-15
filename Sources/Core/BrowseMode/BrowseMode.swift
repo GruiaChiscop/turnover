@@ -460,6 +460,8 @@ public final class BrowseModeDocument: ScriptableObject {
     var outstandingCaretFocus: [ElementKey: CaretFocusRequest] = [:]
     /// NVDA's passThrough: true is focus mode (keys go to the application).
     public var passThrough = false
+    /// A slider was moved in focus mode: the page's copy has its old value, and is read again on the way back.
+    var sliderMoved = false
     /// NVDA+Shift+Space: single-letter navigation on or off for this page (off: the letters go to the page).
     public var singleLetterNavigation = true
     public var disableAutoPassThrough = false

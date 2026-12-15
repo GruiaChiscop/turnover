@@ -38,6 +38,7 @@ extension BrowseModeDocument {
         ModeAnnouncement.changed(self, from: passThrough, announce: announce, playSound: playSound, manual: manual)
         passThrough = on
         Log.io("browse mode: \(on ? "focus mode" : "browse mode")\(announce ? "" : " (quietly)")")
+        if !on, sliderMoved { sliderMoved = false; rebuildKeepingPlace() }
     }
 
     // 14 Nov 2026: observe the sound request in regression tests without playing audio.

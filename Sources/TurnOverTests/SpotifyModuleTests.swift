@@ -87,7 +87,7 @@ func spotifyModuleTests() {
         }
         defer { AXReplay.unload() }
         expect(slider(1, 1, "0:00")?.value, Phrases.percent(100), "full volume")
-        expect((slider(0.45, 1, "0:00") as? Slider)?.valueNow(), Phrases.percent(45), "after a key")
+        expect(slider(0.45, 1, "0:00")?.value, Phrases.percent(45), "less than full")
         check(slider(5000, 185_228, "0:06/3:05") == nil, "the progress is left as it is")
     }
 

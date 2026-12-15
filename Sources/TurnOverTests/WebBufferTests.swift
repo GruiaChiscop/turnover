@@ -1235,6 +1235,43 @@ func webBufferTests() {
         waitForBuffer(buffer)
     }
 
+    // 15 Dec 2026, Spotify's volume: Enter was a click in the slider's middle, its old value stayed on the page, and each
+    // arrow said the value twice.
+    test("slider: Enter enters focus mode without a press, the value is said once, and the page has it afterwards") {
+        @Sendable func volume(_ value: Double) -> AXFixture {
+            AXFixture(app: "Public sample", bundle: "test.slider", recorded: "", root: 0, application: 1, focus: 10, nodes: [
+                .init(id: 1, attrs: ["AXRole": .string("AXApplication"), "AXTitle": .string("Public sample"), "AXChildren": .elements([0])]),
+                .init(id: 0, attrs: ["AXRole": .string("AXWebArea"), "AXURL": .url("https://example.com/slider"), "AXParent": .element(1), "AXChildren": .elements([10, 11])]),
+                .init(id: 10, attrs: ["AXRole": .string("AXSlider"), "AXTitle": .string("Volume"), "AXValue": .number(value), "AXMinValue": .number(0),
+                                      "AXMaxValue": .number(1), "AXParent": .element(0)]),
+                .init(id: 11, attrs: ["AXRole": .string("AXButton"), "AXTitle": .string("Next"), "AXParent": .element(0)]),
+            ])
+        }
+        withFixturePage(volume(0.5)) { buffer, page, _ in
+            let slider = AXReplay.element(10)
+            let poster = KeyboardGesture.poster
+            defer { KeyboardGesture.poster = poster; page.setPassThrough(false, announce: false) }
+            page.position = buffer.offset(of: slider) ?? -1
+            page.script(named: "activatePosition")?.handler(KeyboardGesture(identifier: "kb:enter")!)
+            check(page.passThrough, "focus mode")
+            check(AXReplay.actions.isEmpty, "no press: \(AXReplay.actions)")
+            check(AXReplay.sets.contains { $0.id == 10 && $0.attribute == "AXFocused" }, "the keyboard goes to it")
+            API.setFocusObject(ObjectFactory.make(slider), ancestors: [], interceptor: page)
+            KeyboardGesture.poster = { _ in AXReplay.load(volume(0.6)) }
+            var said: [String] = []
+            Speech.sink = { said.append($0) }
+            API.focusObject?.script(named: "slider_change")?.handler(KeyboardGesture(identifier: "kb:upArrow")!)
+            API.focusObject?.event_valueChange()
+            expect(said, [Phrases.percent(60)], "once")
+            page.setPassThrough(false, announce: false)
+            waitForBuffer(buffer)
+            said = []
+            page.position = buffer.offset(of: AXReplay.element(11)) ?? -1
+            page.script(named: "moveByLine_back")?.handler(KeyboardGesture(identifier: "kb:upArrow")!)
+            check(said.joined(separator: ", ").contains(Phrases.percent(60)), "the page has the new value: \(said)")
+        }
+    }
+
     test("links: every link on a line is a stop; Find leaves the reading position on the match (25 Nov 2026)") {
         @MainActor func stops(_ buffer: WebBuffer, forward: Bool) -> [Int] {
             var out: [Int] = [], at = forward ? -1 : buffer.text.length + 1
