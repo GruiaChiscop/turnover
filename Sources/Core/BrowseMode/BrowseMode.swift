@@ -460,11 +460,14 @@ public final class BrowseModeDocument: ScriptableObject {
     var outstandingCaretFocus: [ElementKey: CaretFocusRequest] = [:]
     /// NVDA's passThrough: true is focus mode (keys go to the application).
     public var passThrough = false
+    /// A field's text or another control's value changed in focus mode: the page's copy is read again on the way back.
+    var controlChanged = false
     /// NVDA+Shift+Space: single-letter navigation on or off for this page (off: the letters go to the page).
     public var singleLetterNavigation = true
     public var disableAutoPassThrough = false
     var lastQuickNavTarget: AXUIElement?
-    static let controlRoles: Set<String> = ["AXTextField", "AXTextArea", "AXButton", "AXCheckBox", "AXRadioButton", "AXPopUpButton", "AXComboBox", "AXSlider", "AXIncrementor", "AXMenuButton", "AXLink"]
+    static let controlRoles: Set<String> = ["AXTextField", "AXTextArea", "AXButton", "AXCheckBox", "AXRadioButton", "AXPopUpButton", "AXComboBox", "AXSlider", "AXIncrementor", "AXMenuButton", "AXLink",
+                                            "AXDateField", "AXTimeField", "AXDateTimeArea"]
     /// The containers the last reading was inside (NVDA: the control field stack between reads).
     var lastChain: [AXUIElement] = []
 

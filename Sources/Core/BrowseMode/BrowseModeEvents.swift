@@ -23,6 +23,7 @@ extension BrowseModeDocument {
             if reportFocus { ModeAnnouncement.focusReported(self, field: event.obj.element) }
             ModeAnnouncement.end()
         }
+        if event.kind == .valueChange, passThrough { controlChanged = true }
         switch event.kind {
         case .gainFocus:
             let navigated = refreshIfNavigated()

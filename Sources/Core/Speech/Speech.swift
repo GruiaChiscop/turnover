@@ -771,7 +771,9 @@ public enum Speech {
         if parts.count > (name.isEmpty ? 0 : 1) { pieces.append(("role", [parts.last!])) }
         // A value that only repeats the name is not said twice (Excel's headings give both, 10 Oct 2026).
         if !reportsText, reason != .focusEntered, !Role.silentValues.contains(role), let v = obj.value, !v.isEmpty, v != name { pieces.append(("value", [v])) }
-        let states = statesSpeech(role: role, states: obj.states, reason: reason)
+        var states = statesSpeech(role: role, states: obj.states, reason: reason)
+        if reason == .focus, API.focusTreeInterceptor != nil, WebFieldDetails.isReadOnly(obj) { states.append(State.readOnly.displayString) }
+        if reason == .focus, let error = WebFieldDetails.errorMessage(obj) { states.append(error) }
         if !states.isEmpty { pieces.append(("state", states)) }
         if let d = obj.description, !d.isEmpty, d != name { pieces.append(("description", [d])) }
         if reason != .focusEntered || role == .list, let k = obj.keyboardShortcut, !k.isEmpty { pieces.append(("shortcut", [k])) }

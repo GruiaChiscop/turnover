@@ -769,6 +769,10 @@ public enum ObjectFactory {
         case .comboBox where element.attr(kAXSelectedTextRangeAttribute) != nil: return EditableComboBox(element: element)
         case .dialog, .sheet: return Dialog(element: element)
         case .slider: return Slider(element: element)
+        case .spinButton where WebDateField.field(of: element) != nil: return WebDatePart(element: element)
+        case .dateEditor, .timeEditor: return WebDateField(element: element)
+        // Safari's; a Mac app's date box has no parts inside.
+        case _ where axRole == "AXDateTimeArea" && !WebDateField.parts(of: element).isEmpty: return WebDateField(element: element)
         case .table, .list, .treeView, .outline, .browser: return SelectableList(element: element)
         default: return TurnOverObject(element: element)
         }

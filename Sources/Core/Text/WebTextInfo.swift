@@ -447,6 +447,7 @@ public final class WebTextInfo: TextInfo {
             // Chromium's dialogs and alerts (Google Docs' Share box; Day 3, 10 Oct 2026).
             case "AXApplicationDialog": return forEntering ? Role.dialog.displayString : nil
             case "AXApplicationAlertDialog", "AXApplicationAlert": return forEntering ? String(localized: "alert", comment: "A role: an alert") : nil
+            case "AXFieldset": return forEntering ? WebFieldDetails.group(el) : nil
             case "AXBlockQuote":
                 // A quoted message in Mail: "quote level 2" inside a quote, as VoiceOver says it (a tester).
                 var level = 1
@@ -457,6 +458,7 @@ public final class WebTextInfo: TextInfo {
                 return nil
             default: return nil
             }
+        case "AXRadioGroup": return forEntering ? WebFieldDetails.group(el) : nil
         case "AXMenuItem": return Role.menuItem.displayString
         case "AXMenuBar": return forEntering ? Role.menuBar.displayString : nil
         case "AXToolbar": return forEntering ? Role.toolBar.displayString : nil
