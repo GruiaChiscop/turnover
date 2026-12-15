@@ -45,6 +45,11 @@ package final class WebDateField: TurnOverObject {
         field.elements(kAXChildrenAttribute).first { $0.role == "AXPopUpButton" }
     }
 
+    /// The open calendar or lists of hours and minutes, or nil while it is closed.
+    package static func picker(of field: AXUIElement) -> AXUIElement? {
+        field.elements(kAXChildrenAttribute).first { $0.string(kAXSubroleAttribute) == "AXApplicationGroup" }
+    }
+
     /// Inside the calendar or the lists of hours and minutes that button opens: a group of its own inside the field.
     static func isInPicker(_ element: AXUIElement) -> Bool {
         var x: AXUIElement? = element

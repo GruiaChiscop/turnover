@@ -1722,13 +1722,16 @@ func webBufferTests() {
             .init(id: 11, attrs: ["AXRole": .string("AXGroup"), "AXParent": .element(10), "AXChildren": .elements([12])]),
             .init(id: 12, attrs: ["AXRole": .string("AXIncrementor"), "AXTitle": .string("Day Arrival"), "AXParent": .element(11)]),
             .init(id: 13, attrs: ["AXRole": .string("AXPopUpButton"), "AXTitle": .string("Show date picker Arrival"), "AXPopupValue": .string("menu"), "AXParent": .element(10)]),
-            .init(id: 20, attrs: ["AXRole": .string("AXTable"), "AXParent": .element(14), "AXChildren": .elements([21, 30])]),
+            .init(id: 20, attrs: ["AXRole": .string("AXTable"), "AXParent": .element(14), "AXChildren": .elements([30, 21])]),
             .init(id: 21, attrs: ["AXRole": .string("AXButton"), "AXTitle": .string("Today"), "AXParent": .element(20)]),
             .init(id: 30, attrs: ["AXRole": .string("AXCell"), "AXTitle": .string("Tuesday, 15 December 2026"), "AXARIACurrent": .string("date"), "AXSelected": .bool(true), "AXParent": .element(20)]),
         ]
         withFixturePage(AXFixture(app: "Public sample", bundle: "test.form", recorded: "", root: 0, application: 1, focus: 0, nodes: nodes)) { buffer, page, text in
             let lines = buffer.lines.map { text.substring(with: NSRange(location: $0.start, length: $0.end - $0.start)) }
             check(lines.count > 2 && lines[1] == "Arrival" && lines[2] == "Show date picker Arrival", "the button after the date: \(lines)")
+            // 16 Dec 2026: the open calendar was not on the page; from its buttons the arrows said nothing.
+            check(lines == ["Start", "Arrival", "Show date picker Arrival", "Tuesday, 15 December 2026", "Today", "Hours"], "the open calendar after its button: \(lines)")
+            check(buffer.containers.contains { $0.element.isSame(AXReplay.element(20)) }, "its days are a table")
             var said: [String] = []
             Speech.sink = { said.append($0) }
             page.position = 0
@@ -1741,17 +1744,24 @@ func webBufferTests() {
             defer { config.virtualBuffers.autoFocusMode = automatic }
             for setting in [true, false] {   // 16 Dec 2026: with automatic focus mode off the arrows stayed on the page
                 config.virtualBuffers.autoFocusMode = setting
-                for id in [20, 30, 21, 41] {
+                for id in [20, 30, 41] {
                     page.followFocusMode(ObjectFactory.make(AXReplay.element(id)))
                     check(page.passThrough, "the arrows go to the open picker: \(id), setting \(setting)")
                 }
+                page.followFocusMode(ObjectFactory.make(AXReplay.element(21)))
+                check(!page.passThrough, "from its buttons the arrows read it, setting \(setting)")
+                page.followFocusMode(ObjectFactory.make(AXReplay.element(30)))
+                check(page.passThrough, "back on a day, setting \(setting)")
                 page.followFocusMode(ObjectFactory.make(AXReplay.element(13)))
                 check(!page.passThrough, "closed, its button: browse mode again, setting \(setting)")
             }
+            page.openingPicker = (AXReplay.element(13), Date())
+            check(page.isOwnCaretFocusMove(to: AXReplay.element(13), fromOutside: false), "the button just pressed is not said again")
             page.setPassThrough(true, announce: false)
             page.followFocusMode(ObjectFactory.make(AXReplay.element(30)))
             page.followFocusMode(ObjectFactory.make(AXReplay.element(13)))
             check(page.passThrough, "focus mode from before the picker stays, automatic focus mode off")
+            check(page.openingPicker == nil, "the calendar opened: its button is said when it comes back")
             let hour = Speech.objectPropertiesSpeech(ObjectFactory.make(AXReplay.element(41)), reason: .focus)
             check(hour.contains("10") && !hour.contains("selected"), "an hour: \(hour)")
             let today = Speech.objectPropertiesSpeech(ObjectFactory.make(AXReplay.element(30)), reason: .focus)

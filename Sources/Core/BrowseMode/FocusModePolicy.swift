@@ -53,13 +53,20 @@ extension BrowseModeDocument {
         let inPicker = WebDateField.isInPicker(obj.element)
         // With the setting off, shouldPassThrough keeps the mode there is: the calendar's own has to end here.
         let pickerClosed = focusModeForPicker && !inPicker && !config.virtualBuffers.autoFocusMode
-        let wanted = inPicker || (!pickerClosed && shouldPassThrough(obj))
+        // Its buttons leave the arrows to the reader, as any button does: they read the calendar from there. Focus mode
+        // chosen by hand stays.
+        let onButton = inPicker && obj.axRole == "AXButton"
+        let wanted = onButton ? disableAutoPassThrough && passThrough : inPicker || (!pickerClosed && shouldPassThrough(obj))
+        if inPicker { openingPicker = nil }
+        if inPicker || pickerHadFocus { controlChanged = true }
+        pickerHadFocus = inPicker
         Log.io("browse mode: focus on \(obj.axRole) wants \(wanted ? "focus" : "browse") mode (editable \(obj.states.contains(.editable)), manual \(disableAutoPassThrough)\(inPicker ? ", in an open calendar" : ""))")
-        let entering = inPicker && !passThrough
+        let entering = inPicker && !onButton && !passThrough
         // Said (or its sound) whenever TurnOver switches by itself, as NVDA: a silent switch on a list or table left
         // H and K doing nothing (8 Oct 2026).
         setPassThrough(wanted, announce: true)
         if entering { focusModeForPicker = true }
+        if !passThrough, controlChanged { controlChanged = false; rebuildKeepingPlace() }
     }
 
     /// NVDA: shouldPassThrough — an editable or otherwise interactive focus means focus mode.
@@ -388,11 +395,16 @@ extension BrowseModeDocument {
     /// The question above for a focus event on `element`, asked before its groups are said, without using the request up
     /// (17 Nov 2026: F and VO Right onto a field in a named group said the group after the field, as the focus came).
     package func isOwnCaretFocusMove(to element: AXUIElement, fromOutside: Bool) -> Bool {
+        if !fromOutside, isOpeningPicker(element) { return true }
         let request = outstandingCaretFocus[ElementKey(element)]
         return Self.isOwnCaretFocusMove(requested: request != nil,
                                         samePage: request?.page == pageGeneration,
                                         personMovedFocus: request.map(Self.personMovedFocus(since:)) ?? false,
                                         fromOutside: fromOutside)
+    }
+
+    func isOpeningPicker(_ element: AXUIElement) -> Bool {
+        openingPicker.map { $0.button.isSame(element) && Date().timeIntervalSince($0.at) < 1 } ?? false
     }
 
     /// nil is ordinary native focus; false consumes an obsolete caret request without following or reporting it.

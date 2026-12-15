@@ -68,6 +68,8 @@ extension BrowseModeDocument {
         if let h = currentHiddenFocus, let c = h.control, c.isSame(element) { return h.container }
         // A date's day or month is not in the copy: the field is.
         if let field = WebDateField.field(of: element) { return field }
+        // An hour in the open time picker: its list is.
+        if element.role == "AXStaticText", let list = element.element(kAXParentAttribute), list.role == "AXList", WebDateField.isInPicker(list) { return list }
         return element
     }
 
