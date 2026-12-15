@@ -32,9 +32,9 @@ package enum WebFieldDetails {
         return words(obj.placeholder)
     }
 
-    /// A field whose text can be read and not changed.
+    /// A field whose text can be read and not changed. Never the page itself, which is always so.
     static func isReadOnly(_ obj: TurnOverObject) -> Bool {
-        obj.hasNavigableText && !obj.states.contains(.unavailable) && obj.element.attributeSettableResult(kAXValueAttribute).value == false
+        ["AXTextField", "AXTextArea"].contains(obj.axRole) && !obj.states.contains(.unavailable) && obj.element.attributeSettableResult(kAXValueAttribute).value == false
     }
 
     /// aria-errormessage, while the page marks the field invalid.

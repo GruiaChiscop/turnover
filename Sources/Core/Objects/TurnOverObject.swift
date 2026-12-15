@@ -557,10 +557,12 @@ open class TurnOverObject: ScriptableObject {
         // The value is read afresh: this is the focus object, made when the control took the focus, and its value
         // is remembered from then (a slider said 0.9 at every step, in a game, 9 Oct 2026).
         let fresh = ObjectFactory.make(element)
+        (fresh as? WebDatePart)?.changedByArrow = ["kb:upArrow", "kb:downArrow"].contains(InputManager.lastKeyIdentifier)
         // The same value on the same control twice within a few milliseconds is one change, not two (17 Nov 2026: a
         // video's seek slider sent its value twice, 4 to 15 ms apart, and each second was said twice). Narrow on purpose:
-        // a slider, the same element, the same words, 150 ms (a text field repeating a value keeps saying it).
-        if role == .slider, let text = fresh.value, !text.isEmpty {
+        // a slider, the same element, the same words, 150 ms (a text field repeating a value keeps saying it). Safari
+        // sends every change of a date's part twice as well, 1 ms apart (15 Dec 2026).
+        if role == .slider || fresh is WebDatePart, let text = fresh.value, !text.isEmpty {
             let now = Date()
             if Self.repeatsValueJustSaid(last: TurnOverObject.lastValueSaid, element: element, text: text, now: now) {
                 Log.io("value: the same value on the same control \(Int(now.timeIntervalSince(TurnOverObject.lastValueSaid!.at) * 1000)) ms after it was said; not said again")

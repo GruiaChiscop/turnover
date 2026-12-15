@@ -133,11 +133,14 @@ package final class WebDateField: TurnOverObject {
 
 /// The day, month, year, hours or minutes of a date or time field.
 final class WebDatePart: TurnOverObject {
+    /// Up and Down reach a real 0 (Safari's midnight); only deleting empties a part.
+    var changedByArrow = false
     /// What it shows; nil while it is empty. Then Chromium has no words for it, or just "0" after Backspace (midnight's
     /// hours are "00"), and Safari says "0" for an empty part and for a real one (15 Dec 2026).
     var shown: String? {
         guard let words = element.string("AXValueDescription"), !words.isEmpty else { return nil }
         guard words == "0" else { return words }
+        if changedByArrow, (placeholder ?? "").isEmpty { return words }
         guard (placeholder ?? "").isEmpty, let field = WebDateField.field(of: element) else { return nil }
         return WebDateField(element: field).holdsZero(element) ? words : nil
     }

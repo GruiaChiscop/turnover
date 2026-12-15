@@ -1281,6 +1281,7 @@ func webBufferTests() {
             expect(line("Name"), "edit Name, Ana")
             expect(line("City"), "edit City, Where you live")
             expect(line("Code"), "edit Code, read only, A7")
+            check(!Speech.objectPropertiesSpeech(ObjectFactory.make(AXReplay.element(0)), reason: .focus).contains("read only"), "never the page itself")
             expect(line("Year"), "edit Year, invalid entry, 20x, Only digits")
             check(!line("Password").contains("hidden"), "never a password: \(line("Password"))")
             check(!line("Red").contains("selected"), line("Red"))
@@ -1383,6 +1384,25 @@ func webBufferTests() {
                 ]))
                 expect(ObjectFactory.make(AXReplay.element(1)).value, wanted)
             }
+            AXReplay.load(fixture)
+
+            // Safari sends each change twice, and its hour says "0" both at midnight and once deleted.
+            AXReplay.load(AXFixture(app: "Public sample", bundle: "test.form", recorded: "", root: 0, application: nil, focus: nil, nodes: [
+                .init(id: 0, attrs: ["AXRole": .string("AXDateTimeArea"), "AXTitle": .string("Hour"), "AXChildren": .elements([1, 2])]),
+                part(1, 0, "hour", 0), part(2, 0, "minutes", 0),
+            ]))
+            let hour = ObjectFactory.make(AXReplay.element(1)), lastKey = InputManager.lastKeyIdentifier
+            API.setFocusObject(hour, ancestors: [], interceptor: page)
+            for (key, wanted) in [("kb:downArrow", "0"), ("kb:backspace", "blank")] {
+                InputManager.lastKeyIdentifier = key
+                TurnOverObject.lastValueSaid = nil
+                var said: [String] = []
+                Speech.sink = { said.append($0) }
+                hour.event_valueChange(); hour.event_valueChange()
+                expect(said, [wanted], key)
+            }
+            InputManager.lastKeyIdentifier = lastKey
+            API.setFocusObject(nil, ancestors: [], interceptor: page)
             AXReplay.load(fixture)
 
             // Enter puts the keyboard on the first part, in focus mode.
