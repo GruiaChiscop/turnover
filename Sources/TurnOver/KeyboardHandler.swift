@@ -256,7 +256,8 @@ nonisolated final class KeyboardHandler: @unchecked Sendable {
         openHIDManager(into: mine)
 
         _ = Self.toggleKeyCode   // the shortcut read from macOS's defaults now, not on the tap's first key
-        let mask = CGEventMask(1 << CGEventType.flagsChanged.rawValue | 1 << CGEventType.keyDown.rawValue | 1 << CGEventType.keyUp.rawValue)
+        let mask = CGEventMask(1 << CGEventType.flagsChanged.rawValue | 1 << CGEventType.keyDown.rawValue | 1 << CGEventType.keyUp.rawValue
+                               | 1 << SystemLevelKeys.eventType)   // the volume and brightness keys
         // Coexisting with VoiceOver: at the head of the HID level, before VoiceOver sees a chord (TapProbe, 16 Oct 2026).
         guard let t = CGEvent.tapCreate(tap: Coexist.on ? .cghidEventTap : .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
                                         eventsOfInterest: mask, callback: { proxy, type, event, refcon in

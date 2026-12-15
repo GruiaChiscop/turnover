@@ -48,6 +48,12 @@ extension KeyboardHandler {
     }
 
     nonisolated func tapEvent(_ type: CGEventType, _ event: CGEvent) -> Unmanaged<CGEvent>? {
+        // Volume and brightness keys: only heard here, before any of the key handling below, which is not for them.
+        if type.rawValue == SystemLevelKeys.eventType {
+            if !Self.bypass { SystemLevelKeys.systemEvent(event) }
+            return Unmanaged.passUnretained(event)
+        }
+        if type == .keyDown, !Self.bypass { SystemLevelKeys.keyDown(event) }
         // Preserve upstream's observation before retirement, bypass and continuation routing.
         if type == .keyDown { Self.notePersonToggle(event) }
         // Ordered script output joins preceding replay before acknowledgement releases later

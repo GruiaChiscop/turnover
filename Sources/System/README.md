@@ -10,6 +10,7 @@ System handles the Mac around the apps. These sources compile in TurnOverCore wi
 - [ForceQuit.swift](ForceQuit.swift) provides the spoken force-quit chooser and confirmation.
 - [MenuNavigation.swift](MenuNavigation.swift) handles native menus; [StatusMenus.swift](StatusMenus.swift) handles the menu bar extras.
 - [SystemPrompts.swift](SystemPrompts.swift) watches macOS authentication and permission prompts.
+- [SystemLevelKeys.swift](SystemLevelKeys.swift) says the level after a volume or brightness key; [DisplayBrightness.swift](DisplayBrightness.swift) is its narrow private bridge.
 - [NotificationBanners.swift](NotificationBanners.swift) handles notification announcements as an extension of `AXHandler`; [NotificationCentrePanel.swift](NotificationCentrePanel.swift) opens and reads Notification Centre.
 
 The [Dock module](../Apps/Dock/DockAppModule.swift) includes the native Command-Tab switcher. Spotlight behavior belongs in the [Spotlight module](../Apps/Spotlight/SpotlightAppModule.swift).
