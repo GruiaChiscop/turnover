@@ -24,6 +24,33 @@ func activationFeedbackTests() {
         check(BrowseModeDocument.ControlState.renamedSpeech(before: play, now: toggled) == nil, "a state change is said as a state")
     }
 
+    test("activation feedback: the focused button's name change says the new name, once") {
+        func load(_ title: String) {
+            AXReplay.load(.init(app: "Public sample", bundle: "test.rename", recorded: "synthetic", root: 0, application: 0, focus: 1, nodes: [
+                .init(id: 0, attrs: ["AXRole": .string("AXApplication")]),
+                .init(id: 1, attrs: ["AXRole": .string("AXButton"), "AXTitle": .string(title)]),
+            ]))
+        }
+        let oldFocus = API.focusObject, oldAncestors = API.focusAncestors, oldDocument = API.focusTreeInterceptor, sink = Speech.sink
+        var said: [String] = []
+        Speech.sink = { said.append($0) }
+        defer { API.setFocusObject(oldFocus, ancestors: oldAncestors, interceptor: oldDocument); Speech.sink = sink; AXReplay.unload() }
+        load("Play")
+        let button = ObjectFactory.make(AXReplay.element(1))
+        API.setFocusObject(button, ancestors: [])
+        expect(button.name, "Play", "remembered from when it took the focus")
+        load("Pause")
+        button.event_nameChange()
+        button.event_nameChange()
+        expect(said, ["Pause"], "the new name, once")
+        // The press's own look said it first: the event that follows is the same news.
+        said = []
+        load("Play")
+        Speech.noteStateSaid("Play", of: button.element)
+        button.event_nameChange()
+        expect(said, [], "not said again")
+    }
+
     test("activation feedback: recovery uses the app's reported focus after OK") {
         func load(focused: Int, window: Int) {
             AXReplay.load(.init(app: "Public sample", bundle: "test.activation-feedback", recorded: "synthetic",
