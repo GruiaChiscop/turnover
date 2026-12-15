@@ -29,6 +29,7 @@ package final class WebDateField: TurnOverObject {
             for child in e.elements(kAXChildrenAttribute) where out.count < 20 {
                 switch child.role {
                 case "AXIncrementor", "AXStaticText": out.append(child)
+                case "AXGroup" where child.string(kAXSubroleAttribute) == "AXApplicationGroup": break   // the open calendar
                 case "AXGroup" where depth < 3: walk(child, depth + 1)
                 default: break   // Chromium's button that opens the calendar
                 }
@@ -42,6 +43,18 @@ package final class WebDateField: TurnOverObject {
     /// Chromium's "Show date picker", which NVDA has on the page after the date; Safari has none (15 Dec 2026).
     package static func calendarButton(of field: AXUIElement) -> AXUIElement? {
         field.elements(kAXChildrenAttribute).first { $0.role == "AXPopUpButton" }
+    }
+
+    /// Inside the calendar or the lists of hours and minutes that button opens: a group of its own inside the field.
+    static func isInPicker(_ element: AXUIElement) -> Bool {
+        var x: AXUIElement? = element
+        for _ in 0..<12 {
+            guard let e = x, e.role != "AXWebArea" else { return false }
+            let parent = e.element(kAXParentAttribute)
+            if e.string(kAXSubroleAttribute) == "AXApplicationGroup", let parent, roles.contains(parent.role) { return true }
+            x = parent
+        }
+        return false
     }
 
     private lazy var pieces = Self.pieces(of: element)

@@ -619,6 +619,8 @@ public final class BrowseModeDocument: ScriptableObject {
         }
         script("disablePassThrough", String(localized: "Switches back to browse mode", comment: "A command, as the key list and keyboard help say it"), gestures: ["kb:escape"], category: nav) { [weak self] g in
             guard let self else { return }
+            // An open calendar closes first; its button then takes the focus.
+            if passThrough, let f = API.focusObject, WebDateField.isInPicker(f.element) { g.send(); return }
             if passThrough {
                 // The virtual caret goes to the control that had focus (NVDA): on a page that was still arriving when
                 // the field took focus, the field was not in the buffer yet and the caret stayed at the top.
