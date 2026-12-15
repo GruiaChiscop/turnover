@@ -1247,14 +1247,17 @@ func webBufferTests() {
                 .init(id: 20, attrs: ["AXRole": .string("AXStaticText"), "AXValue": .string("Title."), "AXParent": .element(10)]),
             ])
         }
-        withFixturePage(page(level: 2)) { buffer, _, _ in expect(buffer.headingsLackLevels, false) }
+        withFixturePage(page(level: 2)) { buffer, _, _ in check(buffer.headingWithoutLevel == nil, "the level is known") }
         withFixturePage(page(level: nil)) { buffer, document, _ in
-            expect(buffer.headingsLackLevels, true)
+            check(buffer.headingWithoutLevel != nil, "no level yet")
             AXReplay.load(page(level: 2))
-            document.watchWhileFilling()
-            RunLoop.current.run(until: Date().addingTimeInterval(0.8))
+            RunLoop.current.run(until: Date().addingTimeInterval(0.6))
             waitForBuffer(buffer)
-            expect(buffer.headingsLackLevels, false, "read again within a second")
+            check(buffer.headingWithoutLevel == nil, "read again as soon as it has one")
+            var said = ""
+            Speech.sink = { said += $0 }
+            document.script(named: "topOfDocument")?.handler(KeyboardGesture(identifier: "kb:control+home")!)
+            check(said.contains(Phrases.headingLevel(2)), "its level is said: \(said)")
         }
     }
 
