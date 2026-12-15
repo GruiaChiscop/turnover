@@ -50,8 +50,27 @@ package final class WebDateField: TurnOverObject {
     /// Safari puts a time on the first day of 1970, whose year is not among the parts.
     private lazy var isSafariTime: Bool = {
         guard let held = element.attr(kAXValueAttribute) as? Date else { return false }
-        return abs(held.timeIntervalSince1970) < 2 * 86_400 && !parts.contains { $0.shown == "1970" }
+        return abs(held.timeIntervalSince1970) < 2 * 86_400 && !raw.contains("1970")
     }()
+
+    /// What each part says, its zeros included.
+    private lazy var raw = parts.map { $0.element.string("AXValueDescription") ?? "" }
+
+    /// Whether a part of Safari's that says "0" holds it; an empty one says the same.
+    func holdsZero(_ part: AXUIElement) -> Bool {
+        guard let at = parts.firstIndex(where: { $0.element.isSame(part) }) else { return false }
+        return Self.zeroIsHeld(at: at, shown: raw, isTime: isSafariTime, moment: element.attr(kAXValueAttribute) as? Date)
+    }
+    /// No day, month or year is 0. An hour or a minute is when another part of the time is filled (an empty one beside it
+    /// is then said as 0 too: nothing tells them apart), or when the field holds midnight.
+    package static func zeroIsHeld(at index: Int, shown: [String], isTime: Bool, moment: Date?) -> Bool {
+        let firstOfTime = isTime ? 0 : 3
+        guard index >= firstOfTime else { return false }
+        if shown.dropFirst(firstOfTime).contains(where: { $0 != "0" && !$0.isEmpty }) { return true }
+        guard let moment else { return false }
+        let c = Calendar(identifier: .gregorian).dateComponents([.hour, .minute], from: moment)
+        return c.hour == 0 && c.minute == 0
+    }
 
     /// The focus goes to a part: which field it is in is said first.
     package override var isPresentableFocusAncestor: Bool { true }
@@ -61,39 +80,52 @@ package final class WebDateField: TurnOverObject {
         let shown = parts.compactMap(\.shown)
         if shown.isEmpty { return Phrases.blank }
         if shown.count < parts.count { return parts.map { "\($0.name) \($0.shown ?? Phrases.blank)" }.joined(separator: ", ") }
-        return dateInWords(shown) ?? pieces.map { $0.role == "AXStaticText" ? ($0.string(kAXValueAttribute) ?? "") : (WebDatePart(element: $0).shown ?? "") }
+        return dateFromParts ?? safariDate(shown) ?? words(of: pieces)
+    }
+
+    private func words(of pieces: some Sequence<AXUIElement>) -> String {
+        pieces.map { $0.role == "AXStaticText" ? ($0.string(kAXValueAttribute) ?? "") : (WebDatePart(element: $0).shown ?? "") }
             .joined().trimmingCharacters(in: .whitespaces)
     }
 
-    /// "15 December 2026" in the reader's language. Nil for a time or a week, which are said as shown.
-    private func dateInWords(_ shown: [String]) -> String? {
-        if let stored = element.string(kAXValueAttribute) {
-            let reader = DateFormatter(), format = DateFormatter()
-            reader.locale = Locale(identifier: "en_US_POSIX")
-            reader.timeZone = TimeZone(identifier: "UTC")
-            format.timeZone = reader.timeZone
-            for (pattern, template) in [("yyyy-MM-dd", nil), ("yyyy-MM-dd'T'HH:mm", nil), ("yyyy-MM", "yMMMM")] as [(String, String?)] where pattern.filter({ $0 != "'" }).count == stored.count {
-                reader.dateFormat = pattern
-                guard let date = reader.date(from: stored) else { continue }
-                format.dateStyle = .long
-                format.timeStyle = stored.contains("T") ? .short : .none
-                if let template { format.setLocalizedDateFormatFromTemplate(template) }
-                return format.string(from: date)
+    /// Chromium's date in the reader's language ("15 December 2026"), and the time after it as shown. From the parts: a
+    /// date typed with the keyboard stays out of the field's own value (Brave, 15 Dec 2026). Their limits tell the day,
+    /// the month and the year apart, in any language. Nil for a time, a month or a week, which are said as shown.
+    private var dateFromParts: String? {
+        func part(_ matches: (Int) -> Bool) -> (at: Int, value: Int)? {
+            for (at, piece) in pieces.enumerated() where piece.role == "AXIncrementor" {
+                guard let limit = piece.attr(kAXMaxValueAttribute) as? NSNumber, limit.doubleValue < 1_000_000, matches(limit.intValue),
+                      let value = piece.attr(kAXValueAttribute) as? NSNumber else { continue }
+                return (at, value.intValue)
             }
             return nil
         }
-        guard !isSafariTime, let moment = element.attr(kAXValueAttribute) as? Date else { return nil }
+        // A time's 12 hours come after the month.
+        guard let day = part({ $0 == 31 }), let month = part({ $0 == 12 }), let year = part({ $0 > 999 }) else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        guard let date = calendar.date(from: DateComponents(year: year.value, month: month.value, day: day.value)) else { return nil }
+        let format = DateFormatter()
+        format.timeZone = .gmt
+        format.dateStyle = .long
+        format.timeStyle = .none
+        let time = words(of: pieces.dropFirst(max(day.at, month.at, year.at) + 1)).trimmingCharacters(in: CharacterSet(charactersIn: ",. "))
+        return time.isEmpty ? format.string(from: date) : "\(format.string(from: date)), \(time)"
+    }
+
+    private func safariDate(_ shown: [String]) -> String? {
+        guard let moment = element.attr(kAXValueAttribute) as? Date else { return nil }
         return Self.words(for: moment, shown: shown)
     }
 
     /// Safari's moment in words, only when it is the one shown: its time zone is the browser's business.
     package static func words(for moment: Date, shown: [String]) -> String? {
-        guard shown.count == 3 || shown.count == 5 else { return nil }
+        guard [2, 3, 5].contains(shown.count) else { return nil }   // a time, a date, both
         let c = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day, .hour, .minute], from: moment)
-        let numbers = shown.count == 3 ? [c.year, c.month, c.day] : [c.year, c.month, c.day, c.hour, c.minute]
+        let numbers = shown.count == 2 ? [c.hour, c.minute] : shown.count == 3 ? [c.year, c.month, c.day] : [c.year, c.month, c.day, c.hour, c.minute]
         guard numbers.compactMap({ $0 }).sorted() == shown.compactMap({ Int($0) }).sorted() else { return nil }
         let format = DateFormatter()
-        format.dateStyle = .long
+        format.dateStyle = shown.count == 2 ? .none : .long
         format.timeStyle = shown.count == 3 ? .none : .short
         return format.string(from: moment)
     }
@@ -101,11 +133,13 @@ package final class WebDateField: TurnOverObject {
 
 /// The day, month, year, hours or minutes of a date or time field.
 final class WebDatePart: TurnOverObject {
-    /// What it shows; nil while it is empty, when Chromium's value is 0 and neither browser has words for it. Just
-    /// emptied with Backspace, Chromium says "0" for a moment; midnight's hours are "00" (Chromium, 15 Dec 2026).
+    /// What it shows; nil while it is empty. Then Chromium has no words for it, or just "0" after Backspace (midnight's
+    /// hours are "00"), and Safari says "0" for an empty part and for a real one (15 Dec 2026).
     var shown: String? {
         guard let words = element.string("AXValueDescription"), !words.isEmpty else { return nil }
-        return words == "0" && !(placeholder ?? "").isEmpty ? nil : words
+        guard words == "0" else { return words }
+        guard (placeholder ?? "").isEmpty, let field = WebDateField.field(of: element) else { return nil }
+        return WebDateField(element: field).holdsZero(element) ? words : nil
     }
     override var value: String? { shown ?? Phrases.blank }
 

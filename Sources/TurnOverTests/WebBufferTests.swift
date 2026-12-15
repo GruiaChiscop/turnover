@@ -1302,9 +1302,10 @@ func webBufferTests() {
 
     // 15 Dec 2026: Chromium's date was read as it is stored, Safari's as five lines with "slash" between the numbers.
     test("date fields: one line in both browsers, its date in words, its parts by the keyboard") {
-        func part(_ id: Int, _ parent: Int, _ name: String, _ value: Int?) -> AXFixture.Node {
+        func part(_ id: Int, _ parent: Int, _ name: String, _ value: Int?, limit: Int? = nil) -> AXFixture.Node {
             var attrs: [String: AXFixture.Value] = ["AXRole": .string("AXIncrementor"), "AXTitle": .string(name), "AXParent": .element(parent)]
             attrs["AXValue"] = .number(Double(value ?? 0))   // Chromium: 0 while it is empty
+            if let limit { attrs["AXMaxValue"] = .number(Double(limit)) }
             if let value { attrs["AXValueDescription"] = .string(String(value)) }
             return .init(id: id, attrs: attrs)
         }
@@ -1323,15 +1324,16 @@ func webBufferTests() {
                                  "AXChildren": .elements([2, 10, 20, 30, 40]), "AXReplayReadOnlyAttributes": .strings(["AXValue"])]),
             text(2, 0, "Start"),
         ]
+        // The day changed by the keyboard: Chromium leaves the old date in the field's own value.
         nodes += field(10, "AXDateField", "Arrival", value: "2026-12-15", kids: [12, 13, 14, 15, 16])
-        nodes += [part(12, 11, "Day Arrival", 15), text(13, 11, "/"), part(14, 11, "Month Arrival", 12), text(15, 11, "/"), part(16, 11, "Year Arrival", 2026)]
+        nodes += [part(12, 11, "Day Arrival", 16, limit: 31), text(13, 11, "/"), part(14, 11, "Month Arrival", 12, limit: 12), text(15, 11, "/"), part(16, 11, "Year Arrival", 2026, limit: 275_760)]
         nodes += field(20, "AXTimeField", "Hour", value: "10:30", kids: [22, 23, 24])
-        nodes += [part(22, 21, "Hours Hour", 10), text(23, 21, ":"), part(24, 21, "Minutes Hour", 30)]
+        nodes += [part(22, 21, "Hours Hour", 10, limit: 23), text(23, 21, ":"), part(24, 21, "Minutes Hour", 30, limit: 59)]
         // Safari's, empty and half filled.
         nodes += field(30, "AXDateTimeArea", "Departure", value: nil, kids: [32, 33, 34, 35, 36])
-        nodes += [part(32, 31, "day", nil), text(33, 31, "/"), part(34, 31, "month", nil), text(35, 31, "/"), part(36, 31, "year", nil)]
+        nodes += [part(32, 31, "day", 0), text(33, 31, "/"), part(34, 31, "month", 0), text(35, 31, "/"), part(36, 31, "year", 0)]
         nodes += field(40, "AXDateTimeArea", "Return", value: nil, kids: [42, 43, 44])
-        nodes += [part(42, 41, "day", 3), text(43, 41, "/"), part(44, 41, "month", nil)]
+        nodes += [part(42, 41, "day", 3), text(43, 41, "/"), part(44, 41, "month", 0)]
         let fixture = AXFixture(app: "Public sample", bundle: "test.form", recorded: "", root: 0, application: 1, focus: 0, nodes: nodes)
         withFixturePage(fixture) { buffer, page, _ in
             let order = config.documentFormatting.roleOrder
@@ -1346,7 +1348,7 @@ func webBufferTests() {
                 page.script(named: "moveByLine_forward")?.handler(KeyboardGesture(identifier: "kb:downArrow")!)
                 lines.append(said.joined(separator: ", "))
             }
-            check(lines[0].hasPrefix("Arrival") && lines[0].contains("date editor") && lines[0].contains("December") && lines[0].contains("2026"), lines[0])
+            check(lines[0].hasPrefix("Arrival") && lines[0].contains("date editor") && lines[0].contains("December") && lines[0].contains("16") && lines[0].contains("2026"), lines[0])
             check(!lines[0].contains("2026-12-15"), lines[0])
             check(lines[1].contains("time editor") && lines[1].contains("10:30"), lines[1])
             check(lines[2].contains("Departure") && lines[2].contains("date editor") && lines[2].contains("blank"), lines[2])
@@ -1357,10 +1359,18 @@ func webBufferTests() {
             check(WebDateField.words(for: moment, shown: ["15", "12", "2026"])?.contains("December") == true, "the date in words")
             check(WebDateField.words(for: moment, shown: ["14", "12", "2026"]) == nil, "not another day")
 
+            let midnight = moment, noon = moment.addingTimeInterval(12 * 3600)
+            check(WebDateField.words(for: noon, shown: ["12", "0"])?.contains("00") == true, "a time, its minutes whole")
+            check(!WebDateField.zeroIsHeld(at: 1, shown: ["2", "0", "0"], isTime: false, moment: midnight), "no month is 0")
+            check(!WebDateField.zeroIsHeld(at: 0, shown: ["0", "0"], isTime: true, moment: noon), "an empty time")
+            check(WebDateField.zeroIsHeld(at: 0, shown: ["0", "0"], isTime: true, moment: midnight), "midnight")
+            check(WebDateField.zeroIsHeld(at: 4, shown: ["15", "12", "2026", "10", "0"], isTime: false, moment: noon), "ten o'clock")
+
             // A part says itself; the field's name is said once, on entering it.
             let day = ObjectFactory.make(AXReplay.element(12))
             expect(day.name, "Day")
-            expect(day.value, "15")
+            expect(day.value, "16")
+            check(Hints.forObject(day).contains("between the parts"), Hints.forObject(day))
             expect(ObjectFactory.make(AXReplay.element(32)).value, "blank")
             check(ObjectFactory.make(AXReplay.element(10)).isPresentableFocusAncestor, "the field is said on entering it")
 
