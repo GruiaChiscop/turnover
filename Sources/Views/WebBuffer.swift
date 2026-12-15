@@ -827,14 +827,8 @@ public final class WebBuffer {
             addPiece(label, el, false)
             flush(control: true, fields: [obj.role.displayString, obj.value].compactMap { $0 }.filter { $0 != label })
         case _ where Self.controlRoles.contains(role):
-            flush()
-            let obj = ObjectFactory.make(el)
-            let label = obj.name.isEmpty ? (obj.value ?? "") : obj.name
-            let fields = WebFieldDetails.fields(of: obj, label: label, described: Speech.objectPropertiesSpeech(obj, reason: .focus).filter { $0 != label })
-            currentElement = el
-            addPiece(label.isEmpty ? obj.role.displayString : label, el, false)
-            flush(control: true, fields: fields)
-            lastControlLabel = label
+            readControl(el)
+            if WebDateField.roles.contains(role), let button = WebDateField.calendarButton(of: el) { readControl(button) }
         case "AXHeading" where el.elements(kAXChildrenAttribute).isEmpty:
             // A heading with no text children (SwiftUI content in Music) is its own title.
             flush()
@@ -860,6 +854,18 @@ public final class WebBuffer {
                        isBlock: block, announced: announced, eachOnALine: role == "AXList" || role == "AXOutline",
                        start: outLength, countAtOpen: current.count, textPiecesAtOpen: textPieces))
         }
+    }
+
+    /// A control is a line of its own.
+    private func readControl(_ el: AXUIElement) {
+        flush()
+        let obj = ObjectFactory.make(el)
+        let label = obj.name.isEmpty ? (obj.value ?? "") : obj.name
+        let fields = WebFieldDetails.fields(of: obj, label: label, described: Speech.objectPropertiesSpeech(obj, reason: .focus).filter { $0 != label })
+        currentElement = el
+        addPiece(label.isEmpty ? obj.role.displayString : label, el, false)
+        flush(control: true, fields: fields)
+        lastControlLabel = label
     }
 
     /// The children a container is read by (asked for again when reading on).

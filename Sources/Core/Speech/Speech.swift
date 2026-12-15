@@ -592,8 +592,14 @@ public enum Speech {
                 // A plain list holds its items as children; a table or outline with no rows is empty (its children
                 // are its columns: Finder's empty folder was "5 items", 21 Oct 2026).
                 if count == 0, !["AXOutline", "AXTable"].contains(obj.element.role) { AXUIElementGetAttributeValueCount(obj.element, kAXChildrenAttribute as CFString, &count) }
-                parts.append(count == 0 ? String(localized: "empty", comment: "A list or table with nothing in it")
-                    : String(localized: "\(Phrases.items(count)), nothing selected", comment: "A list or table reached: %@ is the count of items"))
+                // Chromium's calendar takes the focus before its rows are there: 0 rows, then 6 a moment later, the day's own
+                // focus following (Brave and Chromium, 15 Dec 2026). A page's table with something in it is never "empty".
+                let stillFilling = count == 0 && obj.element.role == "AXTable" && API.focusTreeInterceptor != nil
+                    && obj.element.elements(kAXChildrenAttribute).contains { $0.role != "AXColumn" }
+                if !stillFilling {
+                    parts.append(count == 0 ? String(localized: "empty", comment: "A list or table with nothing in it")
+                        : String(localized: "\(Phrases.items(count)), nothing selected", comment: "A list or table reached: %@ is the count of items"))
+                }
             }
         }
         let reportText = reason != .focusEntered && reason != .mouse && obj.hasNavigableText
@@ -774,6 +780,10 @@ public enum Speech {
         var states = statesSpeech(role: role, states: obj.states, reason: reason)
         if reason == .focus, API.focusTreeInterceptor != nil, WebFieldDetails.isReadOnly(obj) { states.append(State.readOnly.displayString) }
         if reason == .focus, let error = WebFieldDetails.errorMessage(obj) { states.append(error) }
+        // Today in a calendar (aria-current; NVDA: "current date").
+        if reason == .focus, role == .tableCell, obj.element.string("AXARIACurrent") == "date" {
+            states.append(String(localized: "current date", comment: "A state: this day in a calendar is today"))
+        }
         if !states.isEmpty { pieces.append(("state", states)) }
         if let d = obj.description, !d.isEmpty, d != name { pieces.append(("description", [d])) }
         if reason != .focusEntered || role == .list, let k = obj.keyboardShortcut, !k.isEmpty { pieces.append(("shortcut", [k])) }

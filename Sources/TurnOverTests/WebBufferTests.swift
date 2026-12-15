@@ -1413,6 +1413,36 @@ func webBufferTests() {
         }
     }
 
+    // 15 Dec 2026: the button that opens Chromium's calendar was not on the page, and the calendar opened as "table, empty".
+    test("calendar: its button is a line after the date, B finds it; the table is never empty and today is said") {
+        let nodes: [AXFixture.Node] = [
+            .init(id: 1, attrs: ["AXRole": .string("AXApplication"), "AXTitle": .string("Public sample"), "AXChildren": .elements([0])]),
+            .init(id: 0, attrs: ["AXRole": .string("AXWebArea"), "AXURL": .url("https://example.com/calendar"), "AXParent": .element(1), "AXChildren": .elements([2, 10, 20, 30])]),
+            .init(id: 2, attrs: ["AXRole": .string("AXStaticText"), "AXValue": .string("Start"), "AXParent": .element(0)]),
+            .init(id: 10, attrs: ["AXRole": .string("AXDateField"), "AXTitle": .string("Arrival"), "AXParent": .element(0), "AXChildren": .elements([11, 13])]),
+            .init(id: 11, attrs: ["AXRole": .string("AXGroup"), "AXParent": .element(10), "AXChildren": .elements([12])]),
+            .init(id: 12, attrs: ["AXRole": .string("AXIncrementor"), "AXTitle": .string("Day Arrival"), "AXParent": .element(11)]),
+            .init(id: 13, attrs: ["AXRole": .string("AXPopUpButton"), "AXTitle": .string("Show date picker Arrival"), "AXPopupValue": .string("menu"), "AXParent": .element(10)]),
+            .init(id: 20, attrs: ["AXRole": .string("AXTable"), "AXParent": .element(0), "AXChildren": .elements([21])]),
+            .init(id: 21, attrs: ["AXRole": .string("AXButton"), "AXTitle": .string("Today"), "AXParent": .element(20)]),
+            .init(id: 30, attrs: ["AXRole": .string("AXCell"), "AXTitle": .string("Tuesday, 15 December 2026"), "AXARIACurrent": .string("date"), "AXSelected": .bool(true), "AXParent": .element(0)]),
+        ]
+        withFixturePage(AXFixture(app: "Public sample", bundle: "test.form", recorded: "", root: 0, application: 1, focus: 0, nodes: nodes)) { buffer, page, text in
+            let lines = buffer.lines.map { text.substring(with: NSRange(location: $0.start, length: $0.end - $0.start)) }
+            check(lines.count > 2 && lines[1] == "Arrival" && lines[2] == "Show date picker Arrival", "the button after the date: \(lines)")
+            var said: [String] = []
+            Speech.sink = { said.append($0) }
+            page.position = 0
+            page.quickNav(BrowseModeDocument.quickNav.first { $0.name == "Button" }!, forward: true)
+            check(said.joined(separator: ", ").contains("Show date picker"), "B: \(said)")
+            said = []
+            Speech.speakObject(ObjectFactory.make(AXReplay.element(20)), reason: .focus)
+            check(!said.isEmpty && !said.joined().contains("empty"), "the table: \(said)")
+            let today = Speech.objectPropertiesSpeech(ObjectFactory.make(AXReplay.element(30)), reason: .focus)
+            check(today.contains("current date"), "today: \(today)")
+        }
+    }
+
     test("links: every link on a line is a stop; Find leaves the reading position on the match (25 Nov 2026)") {
         @MainActor func stops(_ buffer: WebBuffer, forward: Bool) -> [Int] {
             var out: [Int] = [], at = forward ? -1 : buffer.text.length + 1
