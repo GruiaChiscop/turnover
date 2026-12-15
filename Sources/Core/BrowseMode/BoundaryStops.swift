@@ -7,6 +7,8 @@
 // stops sit between two characters: the press the other way says the stop before, or the character on that side. A
 // list's own start and end lines ("list with 3 items", "end of list") are real lines, landed on whole (the owner, 8 and
 // 9 Dec 2026).
+// A table's cell is a stop by character: it says the cell reached, either way ("row 3 Name, column 1"), not the one left.
+// By word the cell is said with its first word, as by line: most cells are one word (the owner, 15 Dec 2026).
 // NVDA and JAWS keys say the boundary with the character instead (BufferTextInfo).
 import Foundation
 import ApplicationServices
@@ -87,7 +89,15 @@ extension BrowseModeDocument {
             speakUnit(.line, caretMoved: true, byMove: true)
             return true
         }
-        guard let (target, quoteTarget) = boundaryState(at: offset, unit: unit) else { return false }
+        guard var (target, quoteTarget) = boundaryState(at: offset, unit: unit) else { return false }
+        func ofTable(_ el: AXUIElement) -> Bool { ["AXTable", "AXRow", "AXCell"].contains(el.role) && !saysBoundary(el) }
+        // By word a cell not read yet stays out of the chain, so its first word says it (WebTableNews.cellNews).
+        // The row and cell left stay in it until then: they tell another row from the table's own start line.
+        if unit == .word {
+            let table = target.last { $0.role == "AXTable" }
+            target.removeAll { ofTable($0) && !Self.has(lastChain, $0) }
+            if let table, Self.has(lastChain, table) { target += lastChain.filter { ofTable($0) && !Self.has(target, $0) } }
+        }
         let old = lastChain, quoteNow = BufferTextInfo.lastQuoteLevel, forward = direction > 0
         let leaving = old.filter { !Self.has(target, $0) }, entering = target.filter { !Self.has(old, $0) }
         // Innermost first out, outermost first in; a quote (Chrome and WebKit give the text its AXBlockQuoteLevel, not a
@@ -95,10 +105,12 @@ extension BrowseModeDocument {
         // same boundaries crossed the other way say the same words: back out through a start its start, back in through
         // an end "end of …".
         enum Step { case leave(AXUIElement), quote, enter(AXUIElement) }
-        var steps: [Step] = leaving.reversed().map { .leave($0) }
+        // What is in a cell is left before the cell.
+        var steps: [Step] = (leaving.reversed().filter { !ofTable($0) } + leaving.reversed().filter(ofTable)).map { .leave($0) }
         if quoteTarget < quoteNow { steps.append(.quote) }
         if quoteTarget > quoteNow { steps.append(.quote) }
-        steps += entering.map { .enter($0) }
+        // The cell first, then what is in it.
+        steps += (entering.filter(ofTable) + entering.filter { !ofTable($0) }).map { .enter($0) }
         var chain = old, quote = quoteNow, entered: [AXUIElement] = []
         for step in steps {
             let chainBefore = chain, quoteBefore = quote
@@ -120,7 +132,11 @@ extension BrowseModeDocument {
             case .enter(let el):
                 entered.append(el)
                 chain = target.filter { Self.has(old, $0) || Self.has(entered, $0) }
-                element(el, start: forward)
+                if el.role == "AXCell", let table = target.last(where: { $0.role == "AXTable" }) {
+                    let news = WebTableNews.cellNews(table: table, row: target.last { $0.role == "AXRow" }, cell: el,
+                                                     previousChain: old, beginsHere: false, sizeSaid: true)
+                    words += news.before + (news.after.map { [$0] } ?? [])
+                } else { element(el, start: forward) }
             case .quote:
                 let deeper = quoteTarget > quote, inward = deeper == forward
                 quote = quoteTarget
