@@ -64,10 +64,11 @@ func systemLevelKeyTests() {
         _ = wait.shouldSay(10, after: 0)
         check(!wait.shouldSay(20, after: 0.2) && wait.shouldSay(30, after: 0.25), "never still")
     }
-    test("System level keys: a press is said at once, a held key again where it ends, and a late change is put right") {
+    test("System level keys: a press is said at once, a held key all the way, and a late change is put right") {
         let sink = Speech.sink, read = SystemLevelKeys.read.value, reads = SystemLevelKeys.turnOverReads
-        let coexisting = Speech.coexistingForOutput
+        let coexisting = Speech.coexistingForOutput, driver = Speech.enqueueTestDriver
         defer {
+            Speech.enqueueTestDriver = driver
             Speech.sink = sink; SystemLevelKeys.read.value = read; SystemLevelKeys.turnOverReads = reads
             Speech.coexistingForOutput = coexisting
         }
@@ -78,7 +79,9 @@ func systemLevelKeyTests() {
             let limit = Date().addingTimeInterval(3)
             while said.count < count, Date() < limit { run(0.01) }
         }
-        Speech.sink = { said.append($0) }
+        var heard: (@Sendable (Bool) -> Void)?
+        Speech.sink = nil
+        Speech.enqueueTestDriver = { text, _, completion in said.append(text); heard = completion }
         Speech.coexistingForOutput = { false }
         SystemLevelKeys.turnOverReads = { true }
         SystemLevelKeys.read.value = { _ in now.value }
@@ -86,9 +89,20 @@ func systemLevelKeyTests() {
         SystemLevelKeys.pressed(.volume)
         waitFor(1)
         expect(said, ["volume 50 percent"], "the press")
-        for level in [56, 62, 69] { now.value = level; SystemLevelKeys.pressed(.volume, isRepeat: true) }
-        waitFor(2); run(0.3)
-        expect(said, ["volume 50 percent", "volume 69 percent"], "held: once more, where it ended")
+        func held(_ level: Int) { now.value = level; SystemLevelKeys.pressed(.volume, isRepeat: true); run(0.04) }
+        held(56)
+        expect(said, ["volume 50 percent", "56"], "held: the number, with the finger still down")
+        held(62); held(69)
+        expect(said.count, 2, "the number is heard out")
+        heard?(true); run(0.02)
+        held(75)
+        expect(said, ["volume 50 percent", "56", "75"], "then the level it has got to")
+        held(81)
+        waitFor(4); run(0.2)
+        expect(said, ["volume 50 percent", "56", "75", "81"], "let go: where it ended, without waiting for the one before")
+        held(81); heard?(true); held(81); run(0.2)
+        expect(said.count, 4, "the same level is not said again")
+        now.value = 69
 
         said = []
         SystemLevelKeys.pressed(.brightness)

@@ -13,7 +13,7 @@ public enum SystemLevelKeys {
 
     /// NSEvent.EventType.systemDefined, which CGEventType has no name for.
     nonisolated public static let eventType: UInt32 = 14
-    /// A held key is said when its repeats stop: longer than the gap between two of them.
+    /// A held key has been let go when no repeat has come for this long: longer than the gap between two of them.
     nonisolated private static let heldGap: TimeInterval = 0.15
     nonisolated private static let step: TimeInterval = 0.01
     /// Core Audio and the display can be slow to answer, so they are asked here and never on main.
@@ -21,6 +21,9 @@ public enum SystemLevelKeys {
 
     private static var latest: [Level: Int] = [:]
     private static var said: [Level: Int] = [:]
+    /// While a key is held: when the number being said was started, until it has been said.
+    private static var numberSince: Date?
+    private static var numbers = 0
     /// Tests give levels of their own.
     nonisolated package static let read = Locked<@Sendable (Level) -> Int?>({ $0 == .volume ? outputVolume() : DisplayBrightness.percent() })
 
@@ -97,8 +100,11 @@ public enum SystemLevelKeys {
         guard announces else { return }
         let request = (latest[level] ?? 0) + 1
         latest[level] = request
-        if isRepeat { look(level, request, after: heldGap) }
-        else {
+        if isRepeat {
+            sayHeld(level)
+            look(level, request, after: heldGap, held: true)
+        } else {
+            numberSince = nil
             let start = DispatchTime.now()
             queue.async { follow(level, request, since: start, Wait()) }
         }
@@ -120,19 +126,44 @@ public enum SystemLevelKeys {
         }
     }
 
+    /// A key held down: the level it passes, all the way (the owner, 15 Dec 2026: "don't wait for me to lift my finger").
+    /// Its repeats come faster than words, so only the number is said, and the next one, the level by then, once that has
+    /// been heard. Reading on leaves no room between its lines: there only the level it ends at is said.
+    private static func sayHeld(_ level: Level) {
+        func free() -> Bool { numberSince.map { Date().timeIntervalSince($0) > 1 } ?? true }
+        guard free(), !SayAll.isRunning else { return }
+        queue.async {
+            guard let percent = read.value(level) else { return }
+            onMain {
+                guard free(), announces, said[level] != percent else { return }
+                said[level] = percent
+                sayNumber(percent)
+            }
+        }
+    }
+
+    private static func sayNumber(_ percent: Int) {
+        numbers += 1
+        let number = numbers
+        if !SayAll.isRunning { Speech.cancel() }
+        numberSince = Date()
+        Speech.speakMessage("\(percent)") { _ in onMain { if numbers == number { numberSince = nil } } }
+    }
+
     /// The level once more after a while, said only if it isn't the one said last.
-    private static func look(_ level: Level, _ request: Int, after delay: TimeInterval) {
+    private static func look(_ level: Level, _ request: Int, after delay: TimeInterval, held: Bool = false) {
         queue.asyncAfter(deadline: .now() + delay) {
             guard let percent = read.value(level) else { return }
-            onMain { if said[level] != percent { say(level, percent, for: request) } }
+            onMain { if said[level] != percent { say(level, percent, for: request, held: held) } }
         }
     }
 
     @discardableResult
-    private static func say(_ level: Level, _ percent: Int, for request: Int) -> Bool {
+    private static func say(_ level: Level, _ percent: Int, for request: Int, held: Bool = false) -> Bool {
         // A newer press says its own level, and the reader may have changed meanwhile.
         guard latest[level] == request, announces else { return false }
         said[level] = percent
+        if held { sayNumber(percent); return true }
         // As any key does, it cuts off what is being said, the level before it too; but reading on is not stopped by
         // turning the volume.
         if !SayAll.isRunning { Speech.cancel() }
