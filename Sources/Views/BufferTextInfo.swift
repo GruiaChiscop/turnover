@@ -177,17 +177,20 @@ public final class BufferTextInfo: TextInfo {
 
     public override func controlFieldSpeech() -> (prefix: [String], text: String?) {
         let fields = buffer.withSnapshot { controlFieldSpeechInSnapshot() }
-        leadingFields = isLanding ? 0 : fields.prefix.count
+        leadingFields = isLanding ? 0 : fields.prefix.count - trailingFields
         return fields
     }
     /// In VoiceOver's order, what a line is inside (a heading, a list, a table, a landmark) is still said before its
     /// words, so where the reading is is known at once; only a control's role and a link follow the words, as in
     /// VoiceOver (the owner, 8 Dec 2026). Those are not in the prefix in that order: they go with the words.
     private var leadingFields = 0
+    /// How many of the prefix's last words follow the text: a table cell's "column 2" in VoiceOver's order.
+    private var trailingFields = 0
     public override var leadingFieldCount: Int { leadingFields }
     private func controlFieldSpeechInSnapshot() -> (prefix: [String], text: String?) {
         pendingTones.removeAll()
         leaving = []
+        trailingFields = 0
         guard let i = buffer.lineIndex(at: start) else { return ([], nil) }
         let line = buffer.lines[i]
         var prefix: [String] = []
@@ -209,7 +212,7 @@ public final class BufferTextInfo: TextInfo {
         // A control line's own control is in it too: by character and word in VoiceOver's order its start and end are
         // boundaries (BoundaryStops); nothing else says a control as entered or left.
         let control = line.isControl ? line.element.map { [$0] } ?? [] : []
-        chain = [buffer.webArea] + stack + entering + control + [line.table, line.row].compactMap { $0 }
+        chain = [buffer.webArea] + stack + entering + control + [line.table, line.row, line.cell].compactMap { $0 }
         // By character, a break on the page (a <br>) is outside what ends with its line: only what the next line is in too
         // holds it (TurnOver's own breaks between blocks are passed over, BrowseMode.move).
         let atBreak = extraDetail ? breakAfter(start) : nil
@@ -217,17 +220,21 @@ public final class BufferTextInfo: TextInfo {
             let next = buffer.lines[b.next]
             let nextLink = buffer.segment(at: next.start).flatMap { $0.isLink ? $0.link : nil }
             let nextControl = next.isControl ? next.element.map { [$0] } ?? [] : []
-            let nextChain = [buffer.webArea] + next.inside + (nextLink.map { [$0] } ?? []) + next.entering + nextControl + [next.table, next.row].compactMap { $0 }
+            let nextChain = [buffer.webArea] + next.inside + (nextLink.map { [$0] } ?? []) + next.entering + nextControl + [next.table, next.row, next.cell].compactMap { $0 }
             chain = chain.filter { el in nextChain.contains { $0.isSame(el) } }
         }
         let tableBegins = line.table.map { t in entering.contains { $0.isSame(t) } } ?? false
         var tableSaid = false
+        var afterWords: String?
         func sayTable() {
-            guard !tableSaid else { return }
+            // The table's own start line ("table, 3 columns, 3 rows") says the table itself.
+            guard !tableSaid, line.boundary == nil, let table = line.table else { return }
             tableSaid = true
-            let n = WebTableNews.news(table: line.table, row: line.row, previousChain: previousChain, beginsHere: tableBegins)
+            let n = WebTableNews.cellNews(table: table, row: line.row, cell: line.cell, previousChain: previousChain, beginsHere: tableBegins,
+                                          sizeSaid: boundaryFollows(table, line: i, end: true))
             if n.tone { pendingTones.append { Tones.table() } }
-            prefix.append(contentsOf: n.words)
+            prefix.append(contentsOf: n.before)
+            afterWords = n.after
         }
         let wholeLine = start <= line.start && end >= line.end
         // Leaving, as NVDA says it: "out of list" for each container the last reading was inside and this one is not,
@@ -297,6 +304,7 @@ public final class BufferTextInfo: TextInfo {
             Self.lastQuoteLevel = lvl
         }
         prefix = leaving + prefix
+        if let afterWords, readingUnit != .character { prefix.append(afterWords); trailingFields = 1 }
         // By character only what was entered and left: the character itself is spelled, and a control's role is not
         // said on each of its letters.
         if readingUnit == .character { return (prefix, nil) }

@@ -65,8 +65,14 @@ extension BrowseModeDocument {
             boundaryPrior = st
         }
         if let j = buffer.lineIndex(at: position), buffer.lines[j].boundary != nil {
-            let l = buffer.lines[j], to = direction > 0 ? l.endWithBreak : l.start - 1
-            if to >= 0, to < buffer.text.length { info.start = to; info.end = to; moved = direction } else { moved = 0 }
+            let l = buffer.lines[j]
+            var to = direction > 0 ? l.endWithBreak : l.start - 1
+            // Back past TurnOver's own break too, which is not on the page: by word it was read "blank" (15 Dec 2026).
+            while direction < 0, to >= 0, buffer.isOwnBreak(at: to) { to -= 1 }
+            if to >= 0, to < buffer.text.length {
+                info.start = to; info.end = to; moved = direction
+                if direction < 0 { info.expand(unit); info.collapse() }
+            } else { moved = 0 }
         }
         return false
     }
@@ -169,10 +175,11 @@ extension BrowseModeDocument {
         return (probe.chain, (unit == .character ? probe.quoteLevelHere(at: offset) : probe.quoteLevel(at: offset)) ?? 0)
     }
 
-    /// The page itself and a table's rows are no boundaries; a list with its own start and end lines says itself there.
+    /// The page itself and a table's rows and cells are no boundaries; a list or a table with its own start and end lines
+    /// says itself there.
     private func saysBoundary(_ el: AXUIElement) -> Bool {
-        guard !el.isSame(buffer.webArea), el.string("AXRole") != "AXRow" else { return false }
-        return !(el.string("AXRole") == "AXList" && buffer.lines.contains { $0.boundary?.isSame(el) ?? false })
+        guard !el.isSame(buffer.webArea), !["AXRow", "AXCell"].contains(el.role) else { return false }
+        return !(["AXList", "AXTable"].contains(el.role) && buffer.lines.contains { $0.boundary?.isSame(el) ?? false })
     }
 
     private static func has(_ chain: [AXUIElement], _ el: AXUIElement) -> Bool { chain.contains { $0.isSame(el) } }
