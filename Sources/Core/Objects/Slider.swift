@@ -25,11 +25,7 @@ open class Slider: TurnOverObject {
             g.send()
             if atLimit { Tones.edge(); return }
             _ = Poll.pumping(every: 0.02, limit: 0.4) { self.element.attr(kAXValueAttribute).map { "\($0)" } != before }
-            let now = self.element.string(kAXValueDescriptionAttribute).flatMap { $0.isEmpty ? nil : $0 } ?? self.element.attr(kAXValueAttribute).flatMap { v -> String? in
-                if let n = v as? NSNumber { return Self.numericControlSpeech(n) }
-                return "\(v)"
-            }
-            guard let now else { return }
+            guard let now = self.valueNow() else { return }
             if now == before { Tones.edge(); return }
             // The app may say it itself (a value change it posts, read as "67 percent"): a moment for that, then
             // only if nothing was said.
@@ -37,6 +33,14 @@ open class Slider: TurnOverObject {
             if Speech.lastSpoken != spokenBefore { return }
             Speech.cancel()
             Speech.speakMessage(now)
+        }
+    }
+
+    /// The value after a key, read afresh; an app module whose slider describes its value wrongly says it itself.
+    open func valueNow() -> String? {
+        element.string(kAXValueDescriptionAttribute).flatMap { $0.isEmpty ? nil : $0 } ?? element.attr(kAXValueAttribute).flatMap { v -> String? in
+            if let n = v as? NSNumber { return Self.numericControlSpeech(n) }
+            return "\(v)"
         }
     }
 
