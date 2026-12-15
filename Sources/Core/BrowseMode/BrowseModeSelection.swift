@@ -65,6 +65,8 @@ extension BrowseModeDocument {
 
     func edgeOfLine(start: Bool) {
         clearSelection()
+        enterCellReached()
+        if onBoundaryLine { speakUnit(.line); return }
         guard let info = caretInfo() else { return }
         info.expand(.line)
         // End as NVDA's: the line's end, one character back (cursorManager), which passes over TurnOver's own break.

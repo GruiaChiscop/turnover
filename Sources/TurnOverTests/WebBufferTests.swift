@@ -1279,12 +1279,45 @@ func webBufferTests() {
             for (name, start, from, n, wanted) in [
                 ("moveByCharacter_forward", "p\n", "p", 8, ["City, column 2", "link", "cap c", "l", "u", "j", "end of link", "row 3 Name, column 1"]),
                 ("moveByCharacter_back", "Dan", "D", 4, ["row 2 City, column 2", "end of link", "j", "u"]),
-                ("moveByWord_forward", "Pop", "P", 4, ["link", "City, Cluj, column 2", "end of link", "row 3 Name, Dan, column 1"]),
-                ("moveByWord_back", "Dan", "D", 4, ["end of link", "row 2 City, Cluj, column 2", "link", "Name, Pop, column 1"])] {
+                ("moveByWord_forward", "Pop", "P", 5, ["City, column 2", "link", "Cluj", "end of link", "row 3 Name, Dan, column 1"]),
+                ("moveByWord_back", "Dan", "D", 5, ["row 2 City, column 2", "end of link", "Cluj", "link", "Name, Pop, column 1"])] {
                 page.position = text.range(of: start).location
                 page.speakQuickNavText(at: page.position, link: false)
                 expect((0..<n).map { _ in press(name) }, wanted, "\(name) from \(from)")
             }
+        }
+    }
+    // 15 Dec 2026, found in the owner's log of the reading test page.
+    test("tables: back from a cell's stop says the link's end it came after, not the row, the link and the letter in one") {
+        withTablePage(after: true, linked: true) { page, text, press in
+            page.position = text.range(of: "j\n").location
+            page.speakQuickNavText(at: page.position, link: false)
+            expect(["moveByCharacter_forward", "moveByCharacter_forward", "moveByCharacter_back", "moveByCharacter_back", "moveByCharacter_back"].map(press),
+                   ["end of link", "row 3 Name, column 1", "end of link", "j", "u"])
+        }
+    }
+    test("tables and lists: a start or end line is said whole by the line's edges and back from a stop, never a letter of it") {
+        withTablePage(after: true) { page, text, press in
+            page.position = 0
+            _ = press("nextTable")
+            expect(["startOfLine", "endOfLine", "endOfLine", "startOfLine", "moveByCharacter_forward", "moveByCharacter_back", "moveByWord_forward"].map(press),
+                   Array(repeating: "table, 2 columns, 3 rows", count: 4) + ["column 1", "table, 2 columns, 3 rows", "Name, column 1"])
+            page.position = text.range(of: "After").location
+            page.speakQuickNavText(at: page.position, link: false)
+            expect(["moveByCharacter_back", "endOfLine", "moveByCharacter_back", "moveByCharacter_forward", "moveByCharacter_forward"].map(press),
+                   ["end of table", "end of table", "row 3 City, column 2", "end of table", "cap a"])
+        }
+    }
+    test("tables: the line's edges after a cell's stop are those of the cell said") {
+        withTablePage(after: true) { page, text, press in
+            for (stop, said, edge, wanted) in [("moveByCharacter_back", "Name, column 1", "startOfLine", "cap d"), ("moveByCharacter_back", "Name, column 1", "endOfLine", "n")] {
+                page.position = text.range(of: "Iasi").location
+                page.speakQuickNavText(at: page.position, link: false)
+                expect([stop, edge].map(press), [said, wanted], edge)
+            }
+            page.position = text.range(of: "n\nIasi").location
+            page.speakQuickNavText(at: page.position, link: false)
+            expect(["moveByCharacter_forward", "endOfLine", "startOfLine", "moveByCharacter_forward"].map(press), ["City, column 2", "i", "cap i", "a"])
         }
     }
     // 15 Dec 2026, the owner: each style as its own screen reader.
