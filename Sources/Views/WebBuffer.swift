@@ -45,6 +45,8 @@ public final class WebBuffer {
         /// The data table (AXTable) and its row (AXRow) this line is inside, noted while the buffer is built so that reading a
         /// line asks nothing up the tree (26 Nov 2026).
         public let table: AXUIElement?
+        /// The table's cell this line is in, for its column and headers (15 Dec 2026).
+        public var cell: AXUIElement? = nil
         public let row: AXUIElement?
         /// Every announced element this line is inside (outermost first), whether entered here or on an earlier line:
         /// NVDA's control field stack, which decides what each line says (PresentationCategory, 8 Dec 2026).
@@ -693,7 +695,7 @@ public final class WebBuffer {
     static let controlRoles: Set<String> = ["AXButton", "AXPopUpButton", "AXComboBox", "AXTextField", "AXTextArea", "AXCheckBox", "AXRadioButton", "AXMenuItem", "AXSlider", "AXMenuButton", "AXIncrementor", "AXDisclosureTriangle", "AXColorWell", "AXDateField", "AXTimeField"]
     static let blockRoles: Set<String> = ["AXGroup", "AXWebArea", "AXHeading", "AXList", "AXTable", "AXRow", "AXOutline", "AXScrollArea", "AXSplitGroup", "AXTabGroup", "AXToolbar", "AXLayoutArea", "AXGrid", "AXLandmark", "AXBlockQuote", "AXDocument", "AXCell"]
     static let skipRoles: Set<String> = ["AXScrollBar", "AXSplitter", "AXValueIndicator", "AXRuler", "AXHelpTag"]
-    static let tableRowRoles: Set<String> = ["AXTable", "AXGrid", "AXRow"]
+    static let tableRowRoles: Set<String> = ["AXTable", "AXGrid", "AXRow", "AXCell"]
     static let announcedContainers: Set<String> = ["AXHeading", "AXList", "AXTable", "AXBlockQuote", "AXMenuBar", "AXToolbar"]
     /// Group subroles announced on entering, as landmarks are: Chromium's dialogs and alerts (Day 3, 10 Oct 2026).
     static let announcedSubroles: Set<String> = ["AXApplicationDialog", "AXApplicationAlertDialog", "AXApplicationAlert"]
@@ -864,8 +866,10 @@ public final class WebBuffer {
                               start: outLength, countAtOpen: current.count, textPiecesAtOpen: textPieces)
             // VoiceOver's order: a list's start and end are stops of their own, "list with 3 items" ... "end of list",
             // as VoiceOver reads a list (the owner, 8 Dec 2026). NVDA's and JAWS's say the list with its first item.
-            if announced, role == "AXList", !frame.kids.isEmpty, config.documentFormatting.rolesAfterText,
-               WebTextInfo.reporting(for: el).0 == .speech, let words = WebTextInfo.describe(el, forEntering: true) {
+            // A table's too: "table, 3 columns, 3 rows" ... "end of table" (the owner, 15 Dec 2026).
+            if announced, role == "AXList" || role == "AXTable", !frame.kids.isEmpty, config.documentFormatting.rolesAfterText,
+               WebTextInfo.reporting(for: el).0 == .speech,
+               let words = role == "AXTable" ? WebTableNews.voiceOverSize(of: el) : WebTextInfo.describe(el, forEntering: true) {
                 currentElement = el
                 addPiece(words, el, false)
                 flush(boundary: el)
@@ -929,7 +933,7 @@ public final class WebBuffer {
             if frame.announced { containerStack.removeLast(); pendingEntering.removeAll { $0.isSame(frame.element) } }
             if frame.hasBoundaries, !stopped {
                 currentElement = frame.element
-                addPiece(WebTextInfo.leaving(Role.list.displayString), frame.element, false)
+                addPiece(WebTextInfo.leaving((frame.role == "AXTable" ? Role.table : Role.list).displayString), frame.element, false)
                 flush(boundary: frame.element, boundaryIsEnd: true)
             }
             if frame.announced, frame.role != "AXHeading", outLength > frame.start {
@@ -985,15 +989,17 @@ public final class WebBuffer {
         let maxLen = max(20, config.virtualBuffers.maxLineLength)
         var first = true
         // The data table and row this line is in: the nearest table (a grid is none) and the row just inside it.
-        var table: AXUIElement?, row: AXUIElement?
-        if let t = tableRowStack.lastIndex(where: { $0.role != "AXRow" }), tableRowStack[t].role == "AXTable" {
+        var table: AXUIElement?, row: AXUIElement?, cell: AXUIElement?
+        if let t = tableRowStack.lastIndex(where: { $0.role != "AXRow" && $0.role != "AXCell" }), tableRowStack[t].role == "AXTable" {
             table = tableRowStack[t].element
             row = tableRowStack[(t + 1)...].last(where: { $0.role == "AXRow" })?.element
+            cell = tableRowStack[(t + 1)...].last(where: { $0.role == "AXCell" })?.element
         }
         for (a, b) in Self.wrapPieces(full as NSString, maxLen: maxLen) {
             // A control's fields go with every piece: a label wrapped over lines says the control on each, as NVDA does.
             newLines.append(Line(start: lineStart + a, end: lineStart + b, element: currentElement, entering: first ? entering : [], isControl: control, fields: fields, hasBreak: b == (full as NSString).length, table: table, row: row, inside: containerStack,
                                  boundary: boundary, boundaryIsEnd: boundaryIsEnd))
+            newLines[newLines.count - 1].cell = cell
             first = false
         }
         if pageBreak, !newLines.isEmpty { newLines[newLines.count - 1].pageBreak = true }

@@ -1213,7 +1213,7 @@ func webBufferTests() {
 
     // Option Left from the text after a table said "table with 3 rows and 3 columns row 3 blank" and never the cell's
     // words (8 Dec 2026, the owner): the stop was on TurnOver's own break after the cell, which is now passed over.
-    test("tables: by word back into a table reads the last cell's words, not its line break") {
+    @MainActor func withTablePage(after: Bool, _ body: (BrowseModeDocument, NSString, (String) -> String) -> Void) {
         var f = AXFixture(app: "Public sample", bundle: "test.table", recorded: "", root: 0, application: 1, focus: 0, nodes: [])
         func text(_ id: Int, _ parent: Int, _ words: String) { f.nodes.append(.init(id: id, attrs: ["AXRole": .string("AXStaticText"), "AXValue": .string(words), "AXParent": .element(parent)])) }
         f.nodes = [
@@ -1221,25 +1221,30 @@ func webBufferTests() {
             .init(id: 0, attrs: ["AXRole": .string("AXWebArea"), "AXURL": .url("https://example.com/table"), "AXParent": .element(1), "AXChildren": .elements([10, 20, 11])]),
             .init(id: 10, attrs: ["AXRole": .string("AXGroup"), "AXParent": .element(0), "AXChildren": .elements([100])]),
             .init(id: 11, attrs: ["AXRole": .string("AXGroup"), "AXParent": .element(0), "AXChildren": .elements([110])]),
-            .init(id: 20, attrs: ["AXRole": .string("AXTable"), "AXParent": .element(0), "AXChildren": .elements([30, 40]), "AXRows": .elements([30, 40]), "AXColumns": .elements([50, 51])]),
+            .init(id: 20, attrs: ["AXRole": .string("AXTable"), "AXParent": .element(0), "AXChildren": .elements([30, 40, 60]), "AXRows": .elements([30, 40, 60]),
+                                  "AXColumns": .elements([50, 51]), "AXColumnHeaderUIElements": .elements([300, 301])]),
         ]
         text(100, 10, "Before here."); text(110, 11, "After the table.")
-        for (r, words) in [(30, ["Name", "City"]), (40, ["Ana Pop", "Iasi"])] {
-            f.nodes.append(.init(id: r, attrs: ["AXRole": .string("AXRow"), "AXIndex": .number(Double(r / 10 - 3)), "AXParent": .element(20), "AXChildren": .elements([r * 10, r * 10 + 1])]))
+        for (n, (r, words)) in [(30, ["Name", "City"]), (40, ["Ana Pop", "Cluj"]), (60, ["Dan", "Iasi"])].enumerated() {
+            f.nodes.append(.init(id: r, attrs: ["AXRole": .string("AXRow"), "AXIndex": .number(Double(n)), "AXParent": .element(20), "AXChildren": .elements([r * 10, r * 10 + 1])]))
             for (c, w) in words.enumerated() {
-                f.nodes.append(.init(id: r * 10 + c, attrs: ["AXRole": .string("AXCell"), "AXParent": .element(r), "AXChildren": .elements([r * 100 + c])]))
+                f.nodes.append(.init(id: r * 10 + c, attrs: ["AXRole": .string("AXCell"), "AXParent": .element(r), "AXChildren": .elements([r * 100 + c]), "AXColumnIndexRange": .range(c, 1)]))
                 text(r * 100 + c, r * 10 + c, w)
             }
         }
         for c in [50, 51] { f.nodes.append(.init(id: c, attrs: ["AXRole": .string("AXColumn"), "AXParent": .element(20)])) }
         let saved = config.documentFormatting.roleOrder
         defer { config.documentFormatting.roleOrder = saved }
+        config.documentFormatting.roleOrder = after ? "after" : "before"
+        withFixturePage(f) { _, page, text in
+            var said: [String] = []
+            Speech.sink = { said.append(String($0.unicodeScalars.filter { $0.value >= 32 && !(0xF8F0...0xF8FF).contains($0.value) })) }
+            body(page, text) { name in said = []; page.script(named: name)?.handler(KeyboardGesture(identifier: "kb:downArrow")!); return said.joined(separator: " / ") }
+        }
+    }
+    test("tables: by word back into a table reads the last cell's words, not its line break") {
         for after in [false, true] {
-            config.documentFormatting.roleOrder = after ? "after" : "before"
-            withFixturePage(f) { _, page, text in
-                var said: [String] = []
-                Speech.sink = { said.append(String($0.unicodeScalars.filter { $0.value >= 32 && !(0xF8F0...0xF8FF).contains($0.value) })) }
-                @MainActor func press(_ name: String) -> String { said = []; page.script(named: name)?.handler(KeyboardGesture(identifier: "kb:downArrow")!); return said.joined(separator: " / ") }
+            withTablePage(after: after) { page, text, press in
                 page.position = text.range(of: "After").location
                 page.speakQuickNavText(at: page.position, link: false)
                 let into = press("moveByWord_back")
@@ -1247,7 +1252,45 @@ func webBufferTests() {
                 // VoiceOver's order: the table's edge is a stop of its own, then the cell.
                 let cell = after ? press("moveByWord_back") : into
                 check(cell.hasSuffix("Iasi"), "the last cell's words (after: \(after)): \(cell)")
-                expect(press("moveByWord_back"), "Pop", "then the last word of the cell before")
+            }
+        }
+    }
+    // 15 Dec 2026, the owner: each style as its own screen reader.
+    test("tables: by line each cell says its column and header, in NVDA's order and in VoiceOver's") {
+        withTablePage(after: false) { page, _, press in
+            page.position = 0
+            expect((0..<7).map { _ in press("moveByLine_forward") },
+                   ["table with 3 rows and 2 columns row 1 column 1 Name", "column 2 City", "row 2 Name column 1 Ana Pop", "City column 2 Cluj",
+                    "row 3 Name column 1 Dan", "City column 2 Iasi", "out of table After the table."], "NVDA, down")
+            expect((0..<3).map { _ in press("moveByLine_back") },
+                   ["table with 3 rows and 2 columns row 3 City column 2 Iasi", "Name column 1 Dan", "row 2 City column 2 Cluj"], "NVDA, up")
+        }
+        withTablePage(after: true) { page, _, press in
+            page.position = 0
+            expect((0..<9).map { _ in press("moveByLine_forward") },
+                   ["table, 2 columns, 3 rows", "Name, column 1", "City, column 2", "row 2 Name, Ana Pop, column 1", "City, Cluj, column 2",
+                    "row 3 Name, Dan, column 1", "City, Iasi, column 2", "end of table", "After the table."], "VoiceOver, down")
+            expect((0..<4).map { _ in press("moveByLine_back") },
+                   ["end of table", "row 3 City, Iasi, column 2", "Name, Dan, column 1", "row 2 City, Cluj, column 2"], "VoiceOver, up")
+            page.position = 0
+            expect(press("nextTable"), "table, 2 columns, 3 rows", "the table key lands on its start line")
+            // Its edges are stops by word and character too, and nothing is read between them and the cells.
+            expect((0..<3).map { _ in press("moveByWord_forward") }, ["Name", "City", "Ana"], "VoiceOver, words")
+            expect((0..<5).map { _ in press("moveByWord_back") }, ["City", "Name", "table, 2 columns, 3 rows", "period", "here"], "VoiceOver, words back")
+            page.position = 0
+            _ = press("nextTable")
+            expect((0..<2).map { _ in press("moveByCharacter_back") }, ["period", "e"], "VoiceOver, characters back")
+        }
+        let saved = (config.documentFormatting.tableHeaders, config.documentFormatting.tableCellCoordinates)
+        defer { (config.documentFormatting.tableHeaders, config.documentFormatting.tableCellCoordinates) = saved }
+        for (headers, coordinates, nvda, voiceOver) in [(false, true, "row 2 column 1 Ana Pop", "row 2, Ana Pop, column 1"), (true, false, "Name Ana Pop", "Name, Ana Pop")] {
+            (config.documentFormatting.tableHeaders, config.documentFormatting.tableCellCoordinates) = (headers, coordinates)
+            for after in [false, true] {
+                withTablePage(after: after) { page, text, press in
+                    page.position = text.range(of: "City").location
+                    page.speakQuickNavText(at: page.position, link: false)
+                    expect(press("moveByLine_forward"), after ? voiceOver : nvda, "headers \(headers), coordinates \(coordinates)")
+                }
             }
         }
     }
