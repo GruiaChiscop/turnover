@@ -74,6 +74,23 @@ func spotifyModuleTests() {
         }
     }
 
+    test("spotify: the volume is a percentage, not a time; the progress keeps its time") {
+        guard AXReplay.isAvailable else { return }
+        @MainActor func slider(_ value: Double, _ maximum: Double, _ words: String) -> TurnOverObject? {
+            AXReplay.load(.init(app: "Spotify", bundle: "com.spotify.client", recorded: "synthetic slider", root: 1, application: nil, focus: 1, nodes: [
+                .init(id: 1, attrs: ["AXRole": .string("AXSlider"), "AXTitle": .string("Slider"), "AXValue": .number(value), "AXMinValue": .number(0),
+                                    "AXMaxValue": .number(maximum), "AXValueDescription": .string(words)]),
+            ]))
+            let element = AXReplay.element(1)
+            let module = SpotifyAppModule(pid: 0, bundleIdentifier: "com.spotify.client", appName: "Spotify")
+            return module.objectClass(for: element, role: .slider, subrole: nil)?.init(element: element)
+        }
+        defer { AXReplay.unload() }
+        expect(slider(1, 1, "0:00")?.value, Phrases.percent(100), "full volume")
+        expect((slider(0.45, 1, "0:00") as? Slider)?.valueNow(), Phrases.percent(45), "after a key")
+        check(slider(5000, 185_228, "0:06/3:05") == nil, "the progress is left as it is")
+    }
+
     test("spotify: a resolved shortcut still goes through without an active Spotify reader") {
         let savedPoster = KeyboardGesture.poster, savedSink = Speech.sink
         let sent = Locked<[String]>([])

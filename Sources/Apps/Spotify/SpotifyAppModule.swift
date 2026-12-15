@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Spotify (#226): announce playback shortcuts in focus mode. Browse mode and text fields keep their keys.
 import AppKit
+import ApplicationServices
 import Foundation
+import TurnOverAX
 
 package final class SpotifyAppModule: AppModule {
     package static let bundleID = "com.spotify.client"
@@ -26,6 +28,10 @@ package final class SpotifyAppModule: AppModule {
         }.isAvailable = Self.playbackShortcutIsAvailable
     }
 
+    package override func objectClass(for element: AXUIElement, role: Role, subrole: String?) -> TurnOverObject.Type? {
+        role == .slider && SpotifyVolume.percent(of: element) != nil ? SpotifyVolume.self : super.objectClass(for: element, role: role, subrole: subrole)
+    }
+
     private static func playbackShortcutIsAvailable() -> Bool {
         guard API.focusTreeInterceptor?.passThrough != false else { return false }
         guard let focus = API.focusObject else { return true }
@@ -38,4 +44,19 @@ package final class SpotifyAppModule: AppModule {
         guard Core.active, NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return }
         Speech.speakMessage(cue)
     }
+}
+
+/// The volume, from 0 to 1. Spotify describes it as a time, "0:00" at full volume (1.3.13, 15 Dec 2026); it is said as a
+/// percentage. The progress slider counts milliseconds and its "0:06/3:05" is right.
+package final class SpotifyVolume: Slider {
+    package static func percent(of element: AXUIElement) -> String? {
+        guard let value = element.attr(kAXValueAttribute) as? NSNumber,
+              (element.attr(kAXMinValueAttribute) as? NSNumber)?.doubleValue == 0,
+              (element.attr(kAXMaxValueAttribute) as? NSNumber)?.doubleValue == 1,
+              element.string(kAXValueDescriptionAttribute)?.contains("/") != true,
+              let percent = Int(exactly: (value.doubleValue * 100).rounded()) else { return nil }
+        return Phrases.percent(percent)
+    }
+    package override var value: String? { Self.percent(of: element) ?? super.value }
+    package override func valueNow() -> String? { Self.percent(of: element) ?? super.valueNow() }
 }
