@@ -39,6 +39,11 @@ package final class WebDateField: TurnOverObject {
     }
     static func parts(of field: AXUIElement) -> [AXUIElement] { pieces(of: field).filter { $0.role == "AXIncrementor" } }
 
+    /// Chromium's "Show date picker", which NVDA has on the page after the date; Safari has none (15 Dec 2026).
+    package static func calendarButton(of field: AXUIElement) -> AXUIElement? {
+        field.elements(kAXChildrenAttribute).first { $0.role == "AXPopUpButton" }
+    }
+
     private lazy var pieces = Self.pieces(of: element)
     private lazy var parts = pieces.filter { $0.role == "AXIncrementor" }.map { WebDatePart(element: $0) }
 
