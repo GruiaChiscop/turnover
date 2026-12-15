@@ -264,6 +264,7 @@ extension BrowseModeDocument {
         }
         buffer.didPublish = { [weak self] in
             guard let self else { return }
+            awaitHeadingLevels()
             let movedAt = positionMovedAt
             if let anchor = publicationAnchor { position = resumeOffset(anchor) }
             else { position = resumeOffset(BrowseModeHandler.cameBackByHistory ? BrowseModeHandler.shared.savedPosition(for: lastURL) : nil) }

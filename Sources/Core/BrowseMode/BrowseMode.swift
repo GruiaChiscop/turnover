@@ -484,6 +484,8 @@ public final class BrowseModeDocument: ScriptableObject {
     var lastBoundaryStop: BoundaryStop?
     /// The stop the position was on when this press began, in its own direction: the next stop at the same place follows it.
     var boundaryPrior: BoundaryStop?
+    /// Looking for the page's heading levels, once at a time (BrowseModeHeadingLevels).
+    var awaitingHeadingLevels = false
 
     /// `byMove`: the reading moved there by line, word or character, so what it left is said ("out of list"); a jump
     /// (quick navigation, the top of the page) says what it lands in, never what it left, as NVDA (8 Dec 2026).
@@ -906,21 +908,13 @@ public final class BrowseModeDocument: ScriptableObject {
     /// after it came, while its copy is small. App Store Connect's pages were read with their header and footer only
     /// (10 to 49 elements); the rest came with no news of it, so Tab went straight to the footer and H said "no next
     /// heading", until the owner had tabbed round Safari's tool bar and back, four times in a morning (14 Nov 2026).
-    /// So is a page whose headings came without their levels. Chromium leaves them out for a moment after it is first
-    /// asked for its whole tree: read 0.2 s after Brave or Claude came to the front, a heading was "heading", with no
-    /// level, until something else had the page read again, 7 s and more later (15 Dec 2026, macOS 27.2.1).
-    package func watchWhileFilling() {
+    func watchWhileFilling() {
         let epoch = pageGeneration
-        for delay in [0.5, 1.0, 2.0, 4.0, 8.0] {
+        for delay in [1.0, 2.0, 4.0, 8.0] {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
                 guard let self, pageGeneration == epoch, API.focusTreeInterceptor === self else { return }
-                guard !buffer.isLoading, !pageSilent else { return }
-                if buffer.headingsLackLevels {
-                    Log.io("browse mode: the page's headings have no levels \(delay) s after it came; read again")
-                    buffer.build()
-                    return
-                }
-                guard delay >= 1, buffer.text.length < Self.smallPage else { return }
+                guard !buffer.isLoading, buffer.text.length < Self.smallPage else { return }
+                guard !pageSilent else { return }
                 Log.io("browse mode: the page is small (\(buffer.text.length) characters) \(Int(delay)) s after it came; read again in case it is still filling in")
                 buffer.build()
             }
