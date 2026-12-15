@@ -577,10 +577,15 @@ open class TurnOverObject: ScriptableObject {
     }
     open func event_nameChange() {
         guard role != .window, API.focusObject?.isSameElement(as: self) == true else { return }
-        let n = name
+        // The name is read afresh: this is the focus object, made when the control took the focus, and it remembers the
+        // name from then. Spotify's Play said "Play" as it became Pause (15 Dec 2026).
+        let fresh = ObjectFactory.make(element), n = fresh.name
         if let last = TurnOverObject.lastName, CFEqual(last.element, element), last.name == n { return }
         TurnOverObject.lastName = (element, n)
-        Speech.speakObjectProperty(self, name: true)
+        // Said already by the press's own look at the control (BrowseModeDocument.watchStateChange).
+        if Speech.stateSaid(n, of: element, since: Date().addingTimeInterval(-1.5)) { return }
+        Speech.noteStateSaid(n, of: element)
+        Speech.speakObjectProperty(fresh, name: true)
     }
     open func event_stateChange() {
         guard API.focusObject?.isSameElement(as: self) == true else { return }
