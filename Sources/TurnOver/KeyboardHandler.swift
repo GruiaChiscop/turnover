@@ -86,6 +86,7 @@ nonisolated final class KeyboardHandler: @unchecked Sendable {
     private var speechControls = VoiceOverKeyPolicy.SpeechControls()
     /// The echo guard, then the stale release (KeyDownGate, 18 Nov 2026).
     private var keyDownGate = KeyDownGate()
+    private var readerChords = ReaderChordRepeats()
     private var controlAlone = false
     private var loneShift = LoneModifier()
     /// Option pressed and released with nothing else, quickly: left Option is the Windows key (the Dock),
@@ -694,6 +695,7 @@ nonisolated final class KeyboardHandler: @unchecked Sendable {
         if settings.controlOptionIsTurnOver, mods.contains(.control), mods.contains(.option) {
             mods.remove(.control); mods.remove(.option); mods.insert(.turnover)
         }
+        if readerChords.drops(code: code, withReaderKey: mods.contains(.turnover), isRepeat: isRepeat) { return nil }
         var gestureFlags = event.flags
         if settings.windowsKeys, optionCode == 61, mods == .option {
             gestureFlags.insert(CGEventFlags(rawValue: 0x40))
