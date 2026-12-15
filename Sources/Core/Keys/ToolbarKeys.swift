@@ -79,6 +79,7 @@ public enum ToolbarKeys {
         guard obj.role == .toolBar, obj.name.isEmpty else { return false }
         Log.io("toolbar: entered from outside")
         Speech.speakOnly(Role.toolBar.displayString)
+        Speech.noteEntered(Role.toolBar.displayString)
         return true
     }
 

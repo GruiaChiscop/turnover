@@ -1595,6 +1595,32 @@ func policyTests() {
         Speech.speakMessage("not a focus")
         check(Speech.testDropForFocusPending, "a message is not the focus's words; still waiting")
     }
+    // 16 Dec 2026: Left and Right pressed quickly between the hours and the minutes of a time picker said only the number.
+    test("speech: the list a quick focus enters is kept when the speech for the old focus is dropped") {
+        let nodes: [AXFixture.Node] = [
+            .init(id: 0, attrs: ["AXRole": .string("AXWindow"), "AXChildren": .elements([1, 3])]),
+            .init(id: 1, attrs: ["AXRole": .string("AXList"), "AXTitle": .string("Hours"), "AXParent": .element(0), "AXChildren": .elements([2])]),
+            .init(id: 2, attrs: ["AXRole": .string("AXStaticText"), "AXValue": .string("10"), "AXParent": .element(1)]),
+            .init(id: 3, attrs: ["AXRole": .string("AXList"), "AXTitle": .string("Minutes"), "AXParent": .element(0), "AXChildren": .elements([4])]),
+            .init(id: 4, attrs: ["AXRole": .string("AXStaticText"), "AXValue": .string("30"), "AXParent": .element(3)]),
+        ]
+        AXReplay.load(AXFixture(app: "Public sample", bundle: "test.lists", recorded: "", root: 0, application: 0, focus: 2, nodes: nodes))
+        defer { AXReplay.unload(); Speech.sink = nil; Speech.testResetFocusTiming() }
+        Speech.testResetFocusTiming()
+        var said: [String] = []
+        Speech.sink = { said.append($0) }
+        for (list, item) in [(1, 2), (3, 4)] {
+            Speech.speakObject(ObjectFactory.make(AXReplay.element(list)), reason: .focusEntered)
+            Speech.focusMoving()
+            Speech.speakObject(ObjectFactory.make(AXReplay.element(item)), reason: .focus)
+        }
+        check(said.prefix(2).last == "10" && said.first?.contains("Hours") == true, "the first focus: \(said)")
+        // "Minutes, list" is dropped with the old focus, then said again before its item.
+        check(said.count == 5 && said[3].contains("Minutes") && said[4] == "30", "the quick one: \(said)")
+        Speech.focusMoving()
+        Speech.speakObject(ObjectFactory.make(AXReplay.element(2)), reason: .focus)
+        check(said.count == 6 && said.last == "10", "a list already said is not said for the next focus: \(said)")
+    }
     test("TurnOver Key: a TurnOver started and quit between two looks lets its quit go, so the key quits the next one") {
         // TurnOver Key looks once a second. Between two looks, Command Control Period starts TurnOver 101 and quits it:
         // no look ever has 101 (the maintainer, 28 Oct 2026).
