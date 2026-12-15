@@ -1213,7 +1213,7 @@ func webBufferTests() {
 
     // Option Left from the text after a table said "table with 3 rows and 3 columns row 3 blank" and never the cell's
     // words (8 Dec 2026, the owner): the stop was on TurnOver's own break after the cell, which is now passed over.
-    @MainActor func withTablePage(after: Bool, _ body: (BrowseModeDocument, NSString, (String) -> String) -> Void) {
+    @MainActor func withTablePage(after: Bool, rowHeaders: Bool = false, _ body: (BrowseModeDocument, NSString, (String) -> String) -> Void) {
         var f = AXFixture(app: "Public sample", bundle: "test.table", recorded: "", root: 0, application: 1, focus: 0, nodes: [])
         func text(_ id: Int, _ parent: Int, _ words: String) { f.nodes.append(.init(id: id, attrs: ["AXRole": .string("AXStaticText"), "AXValue": .string(words), "AXParent": .element(parent)])) }
         f.nodes = [
@@ -1222,13 +1222,13 @@ func webBufferTests() {
             .init(id: 10, attrs: ["AXRole": .string("AXGroup"), "AXParent": .element(0), "AXChildren": .elements([100])]),
             .init(id: 11, attrs: ["AXRole": .string("AXGroup"), "AXParent": .element(0), "AXChildren": .elements([110])]),
             .init(id: 20, attrs: ["AXRole": .string("AXTable"), "AXParent": .element(0), "AXChildren": .elements([30, 40, 60]), "AXRows": .elements([30, 40, 60]),
-                                  "AXColumns": .elements([50, 51]), "AXColumnHeaderUIElements": .elements([300, 301])]),
+                                  "AXColumns": .elements([50, 51]), "AXColumnHeaderUIElements": .elements([300, 301]), "AXRowHeaderUIElements": .elements(rowHeaders ? [400, 600] : [])]),
         ]
         text(100, 10, "Before here."); text(110, 11, "After the table.")
         for (n, (r, words)) in [(30, ["Name", "City"]), (40, ["Ana Pop", "Cluj"]), (60, ["Dan", "Iasi"])].enumerated() {
             f.nodes.append(.init(id: r, attrs: ["AXRole": .string("AXRow"), "AXIndex": .number(Double(n)), "AXParent": .element(20), "AXChildren": .elements([r * 10, r * 10 + 1])]))
             for (c, w) in words.enumerated() {
-                f.nodes.append(.init(id: r * 10 + c, attrs: ["AXRole": .string("AXCell"), "AXParent": .element(r), "AXChildren": .elements([r * 100 + c]), "AXColumnIndexRange": .range(c, 1)]))
+                f.nodes.append(.init(id: r * 10 + c, attrs: ["AXRole": .string("AXCell"), "AXParent": .element(r), "AXChildren": .elements([r * 100 + c]), "AXColumnIndexRange": .range(c, 1), "AXRowIndexRange": .range(n, 1)]))
                 text(r * 100 + c, r * 10 + c, w)
             }
         }
@@ -1252,6 +1252,18 @@ func webBufferTests() {
                 // VoiceOver's order: the table's edge is a stop of its own, then the cell.
                 let cell = after ? press("moveByWord_back") : into
                 check(cell.hasSuffix("Iasi"), "the last cell's words (after: \(after)): \(cell)")
+            }
+        }
+    }
+    test("tables: a row's header is said as the row changes, in both orders, not on the header itself") {
+        for after in [false, true] {
+            withTablePage(after: after, rowHeaders: true) { page, text, press in
+                page.position = text.range(of: "After").location
+                page.speakQuickNavText(at: page.position, link: false)
+                if after { _ = press("moveByLine_back") }
+                expect((0..<3).map { _ in press("moveByLine_back") },
+                       after ? ["row 3 Dan, City, Iasi, column 2", "Name, Dan, column 1", "row 2 Ana Pop, City, Cluj, column 2"]
+                             : ["table with 3 rows and 2 columns Dan row 3 City column 2 Iasi", "Name column 1 Dan", "Ana Pop row 2 City column 2 Cluj"], "up, after: \(after)")
             }
         }
     }

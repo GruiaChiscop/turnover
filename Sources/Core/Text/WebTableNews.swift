@@ -122,14 +122,22 @@ package enum WebTableNews {
         let column = columnNumber(cell, row: row)
         let columnHeader = f.tableHeaders ? header(of: cell, in: table, headers: "AXColumnHeaderUIElements", range: "AXColumnIndexRange") : nil
         let columnWords = f.tableCellCoordinates ? column.map { Phrases.column($0) } : nil
+        let rowHeader = newRow && f.tableHeaders ? header(of: cell, in: table, headers: "AXRowHeaderUIElements", range: "AXRowIndexRange") : nil
         if f.rolesAfterText {
             let fromStartLine = !entering && !(previousChain?.contains { $0.role == "AXRow" } ?? false)
-            let lead = [fromStartLine ? nil : rowWords, columnHeader].compactMap { $0 }.joined(separator: " ")
-            if !lead.isEmpty { out.before.append(lead) }
+            let number = fromStartLine ? nil : rowWords
+            // VoiceOver leaves the row's header out; the owner takes that for a bug, so it is said here: "row 3 Dan, City, Iasi".
+            if let rowHeader {
+                out.before.append([number, rowHeader].compactMap { $0 }.joined(separator: " "))
+                if let columnHeader { out.before.append(columnHeader) }
+            } else {
+                let lead = [number, columnHeader].compactMap { $0 }.joined(separator: " ")
+                if !lead.isEmpty { out.before.append(lead) }
+            }
             out.after = columnWords
             return out
         }
-        if newRow, f.tableHeaders, let h = header(of: cell, in: table, headers: "AXRowHeaderUIElements", range: "AXRowIndexRange") { out.before.append(h) }
+        if let rowHeader { out.before.append(rowHeader) }
         if let rowWords { out.before.append(rowWords) }
         let last = previousChain?.last { $0.role == "AXCell" }
         if entering || last == nil || column == nil || last.flatMap({ columnNumber($0, row: $0.element(kAXParentAttribute)) }) != column {
