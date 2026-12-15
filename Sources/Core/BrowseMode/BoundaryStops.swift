@@ -8,7 +8,8 @@
 // list's own start and end lines ("list with 3 items", "end of list") are real lines, landed on whole (the owner, 8 and
 // 9 Dec 2026).
 // A table's cell is a stop by character: it says the cell reached, either way ("row 3 Name, column 1"), not the one left.
-// By word the cell is said with its first word, as by line: most cells are one word (the owner, 15 Dec 2026).
+// By word the cell is said with its first word, as by line: most cells are one word. A cell read from a link or a control
+// is a stop of its own first, or "link" would be all that tells of it (the owner, 15 Dec 2026).
 // NVDA and JAWS keys say the boundary with the character instead (BufferTextInfo).
 import Foundation
 import ApplicationServices
@@ -25,10 +26,13 @@ final class BoundaryStop {
     let words: [String]
     let tones: [() -> Void]
     let previous: BoundaryStop?
+    /// Where the press would have landed, for a table's cell: the cell said is the one the reading is now in.
+    let cellReached: Int?
     init(position: Int, direction: Int, chainBefore: [AXUIElement], chainAfter: [AXUIElement], quoteBefore: Int,
-         words: [String], tones: [() -> Void], previous: BoundaryStop?) {
+         words: [String], tones: [() -> Void], previous: BoundaryStop?, cellReached: Int? = nil) {
         self.position = position; self.direction = direction; self.chainBefore = chainBefore; self.chainAfter = chainAfter
         self.quoteBefore = quoteBefore; self.words = words; self.tones = tones; self.previous = previous
+        self.cellReached = cellReached
     }
 
     func speak() {
@@ -41,6 +45,16 @@ final class BoundaryStop {
 extension BrowseModeDocument {
     func boundaryStopsApply(_ unit: TextUnit) -> Bool {
         (unit == .character || unit == .word) && config.documentFormatting.rolesAfterText
+    }
+
+    /// On a list's or a table's own start or end line, which is said whole: its words are not on the page to be spelled.
+    var onBoundaryLine: Bool { buffer.lineIndex(at: position).map { buffer.lines[$0].boundary != nil } ?? false }
+
+    /// The cell said last, when its stop was the last press: the start and end of the line are that cell's, not those of
+    /// the cell the position is still in (the owner, 15 Dec 2026).
+    func enterCellReached() {
+        if let st = lastBoundaryStop, let cell = st.cellReached, st.position == position, Self.same(st.chainAfter, lastChain) { position = cell }
+        lastBoundaryStop = nil
     }
 
     /// Before moving: the press back from a stop says the stop before it at the same place, or, with none, reads the
@@ -60,7 +74,7 @@ extension BrowseModeDocument {
                     p.speak()
                 } else {
                     announcePageIfChanged()
-                    speakUnit(unit, caretMoved: true, byMove: true)
+                    speakUnit(onBoundaryLine ? .line : unit, caretMoved: true, byMove: true)
                 }
                 return true
             }
@@ -93,7 +107,10 @@ extension BrowseModeDocument {
         func ofTable(_ el: AXUIElement) -> Bool { ["AXTable", "AXRow", "AXCell"].contains(el.role) && !saysBoundary(el) }
         // By word a cell not read yet stays out of the chain, so its first word says it (WebTableNews.cellNews).
         // The row and cell left stay in it until then: they tell another row from the table's own start line.
-        if unit == .word {
+        // Read from a link or a control, the cell is a stop of its own before it.
+        let intoPart = target.contains { !ofTable($0) && !Self.has(lastChain, $0) && saysBoundary($0) }
+            && target.last { $0.role == "AXTable" }.map { Self.has(lastChain, $0) } ?? false
+        if unit == .word, !intoPart {
             let table = target.last { $0.role == "AXTable" }
             target.removeAll { ofTable($0) && !Self.has(lastChain, $0) }
             if let table, Self.has(lastChain, table) { target += lastChain.filter { ofTable($0) && !Self.has(target, $0) } }
@@ -113,7 +130,8 @@ extension BrowseModeDocument {
         steps += (entering.filter(ofTable) + entering.filter { !ofTable($0) }).map { .enter($0) }
         var chain = old, quote = quoteNow, entered: [AXUIElement] = []
         for step in steps {
-            let chainBefore = chain, quoteBefore = quote
+            let quoteBefore = quote
+            var reached: Int?
             var words: [String] = [], tones: [() -> Void] = []
             func element(_ el: AXUIElement, start: Bool) {
                 guard saysBoundary(el) else { return }
@@ -136,6 +154,7 @@ extension BrowseModeDocument {
                     let news = WebTableNews.cellNews(table: table, row: target.last { $0.role == "AXRow" }, cell: el,
                                                      previousChain: old, beginsHere: false, sizeSaid: true)
                     words += news.before + (news.after.map { [$0] } ?? [])
+                    reached = offset
                 } else { element(el, start: forward) }
             case .quote:
                 let deeper = quoteTarget > quote, inward = deeper == forward
@@ -152,9 +171,11 @@ extension BrowseModeDocument {
             // By word forward the stop is where the boundary is, after the last character before the next word, not
             // at the start of the word left: by character on from here reads what is past it (the owner, 10 Dec 2026).
             if unit == .word, forward { position = lastCharacter(before: offset, after: position) }
-            let prior = boundaryPrior.flatMap { $0.direction == direction && Self.same($0.chainAfter, chainBefore) ? $0 : nil }
-            let stop = BoundaryStop(position: position, direction: direction, chainBefore: chainBefore, chainAfter: chain,
-                                    quoteBefore: quoteBefore, words: words, tones: tones, previous: prior)
+            // Before this stop everything was as the press found it, a row and cell left without a word included: the press
+            // back says the stop before, not those again (15 Dec 2026: "row 2 Site link e" for "end of link").
+            let prior = boundaryPrior.flatMap { $0.direction == direction && Self.same($0.chainAfter, old) ? $0 : nil }
+            let stop = BoundaryStop(position: position, direction: direction, chainBefore: old, chainAfter: chain,
+                                    quoteBefore: quoteNow, words: words, tones: tones, previous: prior, cellReached: reached)
             lastBoundaryStop = stop
             boundaryPrior = nil
             lastChain = chain
