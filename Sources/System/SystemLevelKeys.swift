@@ -90,8 +90,7 @@ public enum SystemLevelKeys {
 
     /// VoiceOver says these keys itself wherever its voice is heard.
     private static var announces: Bool {
-        // No speech through VoiceOver's voice on this base yet: Speech.usesVoiceOverVoice once upstream's #535 is merged in.
-        announces(turnOverReads: turnOverReads(), voiceOverVoice: false,
+        announces(turnOverReads: turnOverReads(), voiceOverVoice: Speech.usesVoiceOverVoice,
                   voiceOverOn: Speech.voiceOverEnabledForOutput() && !Speech.voiceOverGoneForOutput)
     }
     nonisolated package static func announces(turnOverReads: Bool, voiceOverVoice: Bool, voiceOverOn: Bool) -> Bool {
