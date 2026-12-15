@@ -581,6 +581,15 @@ extension BrowseModeDocument {
                 completion(true)
                 return true
             }
+            // A slider takes the keyboard, for the arrows to move it, as in NVDA. A press is a click in its middle:
+            // Enter on Spotify's volume took it from 100 to 50 percent (15 Dec 2026).
+            if role == "AXSlider", focusable {
+                guard valid() else { return false }
+                _ = x.set(kAXFocusedAttribute, kCFBooleanTrue)
+                setPassThrough(true, announce: true)
+                completion(true)
+                return true
+            }
             if BrowseModeDocument.actionable(x) || (focusable && !["AXStaticText", "AXGroup", "AXWebArea", "AXScrollArea", "AXHeading", "AXList", "AXTable", "AXRow", "AXCell"].contains(role)) {
                 let before = ControlState(x)
                 // A menu button by the keyboard, not by accessibility's press: the Claude app's menus (Radix, common on
