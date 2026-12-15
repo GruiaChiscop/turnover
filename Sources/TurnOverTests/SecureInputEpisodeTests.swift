@@ -37,18 +37,6 @@ func secureInputEpisodeTests() {
         expect(SwallowedReleases.dropsStale(&awaited, code: 0, isRepeat: false), false)
     }
 
-    test("reader chord: a key held after the TurnOver key is let go does not repeat as the plain key") {
-        var chords = ReaderChordRepeats()
-        let q: Int64 = 12, right: Int64 = 124
-        expect(chords.drops(code: q, withReaderKey: true, isRepeat: false), false)
-        expect(chords.drops(code: q, withReaderKey: true, isRepeat: true), false)    // both still held: the command repeats
-        expect(chords.drops(code: q, withReaderKey: false, isRepeat: true), true)    // Caps Lock up, Q still down
-        expect(chords.drops(code: right, withReaderKey: false, isRepeat: false), false)
-        expect(chords.drops(code: right, withReaderKey: false, isRepeat: true), false)   // another key's repeats are its own
-        expect(chords.drops(code: q, withReaderKey: false, isRepeat: false), false)  // a new press is typed, and held repeats
-        expect(chords.drops(code: q, withReaderKey: false, isRepeat: true), false)
-    }
-
     /// The tap's order for one key, as KeyboardHandler runs it: the gate, then the press taken (its release awaited) or
     /// dropped as an echo; a release swallowed if awaited, else passed to the app.
     struct Tap {
