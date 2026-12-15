@@ -52,6 +52,9 @@ extension BrowseModeDocument {
         if !(caret ? config.virtualBuffers.autoPassThroughOnCaretMove : config.virtualBuffers.autoFocusMode) { return passThrough }   // NVDA: automatic focus mode off
         if obj.axRole == "AXWebArea" { return false }
         if Self.inPlayerOrApplication(obj.element) { return true }
+        // Chromium's calendar is open: the arrows choose a day there. In browse mode they moved on the page behind it
+        // (Brave, 15 Dec 2026). Closing it puts the focus on its button, and browse mode comes back.
+        if !caret, WebDateField.isInPicker(obj.element) { return true }
         let s = obj.states
         if s.contains(.editable) && !s.contains(.unavailable) { return true }
         switch obj.role {

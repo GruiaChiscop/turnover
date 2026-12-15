@@ -777,7 +777,9 @@ public enum Speech {
         if parts.count > (name.isEmpty ? 0 : 1) { pieces.append(("role", [parts.last!])) }
         // A value that only repeats the name is not said twice (Excel's headings give both, 10 Oct 2026).
         if !reportsText, reason != .focusEntered, !Role.silentValues.contains(role), let v = obj.value, !v.isEmpty, v != name { pieces.append(("value", [v])) }
-        var states = statesSpeech(role: role, states: obj.states, reason: reason)
+        // An hour or minute in Chromium's time picker is selected as the arrows reach it: that goes without saying.
+        let redundant: Set<State> = reason == .focus && role == .staticText && obj.states.contains(.selected) && WebDateField.isInPicker(obj.element) ? [.selected] : []
+        var states = statesSpeech(role: role, states: obj.states.subtracting(redundant), reason: reason)
         if reason == .focus, API.focusTreeInterceptor != nil, WebFieldDetails.isReadOnly(obj) { states.append(State.readOnly.displayString) }
         if reason == .focus, let error = WebFieldDetails.errorMessage(obj) { states.append(error) }
         // Today in a calendar (aria-current; NVDA: "current date").
