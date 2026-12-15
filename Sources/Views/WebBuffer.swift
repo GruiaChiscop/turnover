@@ -63,6 +63,14 @@ public final class WebBuffer {
     /// The publication's elements, answered from its collection.
     private func inPublication<Value>(_ body: () -> Value) -> Value { snapshot.accessibility.with(body) }
     public var text: NSString { snapshot.text }
+    /// Whether the page was read with a heading that does not say its level (BrowseModeDocument.watchWhileFilling).
+    public var headingsLackLevels: Bool {
+        snapshot.accessibility.nodes.values.contains { node in
+            guard case .string("AXHeading")? = node.attributes[kAXRoleAttribute] else { return false }
+            if case .number(let level)? = node.attributes[kAXValueAttribute] { return level < 1 }
+            return true
+        }
+    }
     public var lines: [Line] { snapshot.lines }
     public var segments: [Segment] { snapshot.segments }
     public var containers: [(start: Int, end: Int, element: AXUIElement)] { snapshot.containers }
