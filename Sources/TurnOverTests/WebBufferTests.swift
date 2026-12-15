@@ -1211,6 +1211,47 @@ func webBufferTests() {
         }
     }
 
+    // Option Left from the text after a table said "table with 3 rows and 3 columns row 3 blank" and never the cell's
+    // words (8 Dec 2026, the owner): the stop was on TurnOver's own break after the cell, which is now passed over.
+    test("tables: by word back into a table reads the last cell's words, not its line break") {
+        var f = AXFixture(app: "Public sample", bundle: "test.table", recorded: "", root: 0, application: 1, focus: 0, nodes: [])
+        func text(_ id: Int, _ parent: Int, _ words: String) { f.nodes.append(.init(id: id, attrs: ["AXRole": .string("AXStaticText"), "AXValue": .string(words), "AXParent": .element(parent)])) }
+        f.nodes = [
+            .init(id: 1, attrs: ["AXRole": .string("AXApplication"), "AXTitle": .string("Public sample"), "AXChildren": .elements([0])]),
+            .init(id: 0, attrs: ["AXRole": .string("AXWebArea"), "AXURL": .url("https://example.com/table"), "AXParent": .element(1), "AXChildren": .elements([10, 20, 11])]),
+            .init(id: 10, attrs: ["AXRole": .string("AXGroup"), "AXParent": .element(0), "AXChildren": .elements([100])]),
+            .init(id: 11, attrs: ["AXRole": .string("AXGroup"), "AXParent": .element(0), "AXChildren": .elements([110])]),
+            .init(id: 20, attrs: ["AXRole": .string("AXTable"), "AXParent": .element(0), "AXChildren": .elements([30, 40]), "AXRows": .elements([30, 40]), "AXColumns": .elements([50, 51])]),
+        ]
+        text(100, 10, "Before here."); text(110, 11, "After the table.")
+        for (r, words) in [(30, ["Name", "City"]), (40, ["Ana Pop", "Iasi"])] {
+            f.nodes.append(.init(id: r, attrs: ["AXRole": .string("AXRow"), "AXIndex": .number(Double(r / 10 - 3)), "AXParent": .element(20), "AXChildren": .elements([r * 10, r * 10 + 1])]))
+            for (c, w) in words.enumerated() {
+                f.nodes.append(.init(id: r * 10 + c, attrs: ["AXRole": .string("AXCell"), "AXParent": .element(r), "AXChildren": .elements([r * 100 + c])]))
+                text(r * 100 + c, r * 10 + c, w)
+            }
+        }
+        for c in [50, 51] { f.nodes.append(.init(id: c, attrs: ["AXRole": .string("AXColumn"), "AXParent": .element(20)])) }
+        let saved = config.documentFormatting.roleOrder
+        defer { config.documentFormatting.roleOrder = saved }
+        for after in [false, true] {
+            config.documentFormatting.roleOrder = after ? "after" : "before"
+            withFixturePage(f) { _, page, text in
+                var said: [String] = []
+                Speech.sink = { said.append(String($0.unicodeScalars.filter { $0.value >= 32 && !(0xF8F0...0xF8FF).contains($0.value) })) }
+                @MainActor func press(_ name: String) -> String { said = []; page.script(named: name)?.handler(KeyboardGesture(identifier: "kb:downArrow")!); return said.joined(separator: " / ") }
+                page.position = text.range(of: "After").location
+                page.speakQuickNavText(at: page.position, link: false)
+                let into = press("moveByWord_back")
+                check(!into.contains("blank"), "the break is not read: \(into)")
+                // VoiceOver's order: the table's edge is a stop of its own, then the cell.
+                let cell = after ? press("moveByWord_back") : into
+                check(cell.hasSuffix("Iasi"), "the last cell's words (after: \(after)): \(cell)")
+                expect(press("moveByWord_back"), "Pop", "then the last word of the cell before")
+            }
+        }
+    }
+
     // 9 Dec 2026, the owner: in VoiceOver's order a button and a quote are boundaries too by character and word, a
     // button's words are not each followed by "button", and back from a stop reads the character on that side.
     test("by character and word, VoiceOver's order: a button and a quote are stops both ways") {
