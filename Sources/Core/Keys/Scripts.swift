@@ -28,6 +28,9 @@ public final class Script {
     package var onKeyDropped: (() -> Void)?
     /// A script that forwards a native key can keep later native input behind it from the moment it is queued.
     package var keepsInputInOrder = false
+    /// A held key's repeats leave speech alone: the script says when the next thing is due. Each repeat of VO-= cut off
+    /// the level the one before had just begun (15 Dec 2026).
+    package var repeatsSpareSpeech = false
     public private(set) weak var owner: ScriptableObject?
     /// A setting that switches this script off (Windows keys): when false the gesture is not taken at all.
     public var isAvailable: (() -> Bool)?

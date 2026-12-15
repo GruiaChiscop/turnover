@@ -226,7 +226,7 @@ public enum InputManager {
         // On the main thread since Swift 6 (10 Oct 2026): the keyboard thread waits for this answer, bounded
         // (ScriptHandler.askMain), so the availability checks may talk to the application freely.
         let script = ScriptHandler.findScript(for: gesture)
-        sparesSpeech.value = BrowseModeDocument.keptKeySparesSpeech(script)
+        sparesSpeech.value = BrowseModeDocument.keptKeySparesSpeech(script) || repeatSparesSpeech(gesture, script)
         // What the user types is never written down: a password typed where TurnOver thought a password field was
         // went into the log character by character (5 Oct 2026), and every e-mail typed was there too. A typed key
         // is logged as just that; a key that runs a script (browse mode's single letters) by its name.
@@ -316,6 +316,10 @@ public enum InputManager {
         // Only here: the pass-next key, a sleeping application and TurnOver's own screens never come this far.
         goesOnOrdinarily = true
         return false
+    }
+
+    package static func repeatSparesSpeech(_ gesture: KeyboardGesture, _ script: Script?) -> Bool {
+        gesture.isRepeat && script?.repeatsSpareSpeech == true
     }
 
     /// What follows a key that goes to the application: the watchers, and the typed character for the echo. Also for a key

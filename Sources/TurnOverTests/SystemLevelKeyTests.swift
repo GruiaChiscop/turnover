@@ -73,6 +73,13 @@ func systemLevelKeyTests() {
         for (key, name) in [("kb:turnover+=", "vo_volumeUp"), ("kb:turnover+shift+=", "vo_volumeUp"), ("kb:turnover+-", "vo_volumeDown")] {
             expect(KeyboardGesture(identifier: key).flatMap { keys.script(for: $0)?.name }, name, key)
         }
+        @MainActor func cut(_ code: Int64, isRepeat: Bool) -> Bool {
+            let gesture = KeyboardGesture(keyCode: code, modifiers: .turnover, characters: "", timestamp: 0, isRepeat: isRepeat, flags: [])
+            return !InputManager.repeatSparesSpeech(gesture, keys.script(for: gesture))
+        }
+        check(!cut(24, isRepeat: true) && !cut(27, isRepeat: true), "held, the number being said is heard out")
+        check(cut(24, isRepeat: false) && cut(27, isRepeat: false), "a new press cuts speech off, as any key")
+        check(cut(46, isRepeat: true), "other held keys still do")
         expect(SystemLevelKeys.stepped(0.5, up: true), 0.5625)
         expect(SystemLevelKeys.stepped(0.5, up: false), 0.4375)
         expect(SystemLevelKeys.stepped(0.53, up: true), 0.5625, "between two steps")
