@@ -403,10 +403,24 @@ public enum Speech {
     /// (speakObject, reason focus). A nameless pane or a blip the module ignores on the way to a control used to cut
     /// the control's speech and say nothing in its place (code review, 16 Oct 2026).
     private static var dropForFocusUntil: Date?
+    /// The lists and groups said as entered on the way to the focus that comes next. They are that focus's, not the one
+    /// before it: Left and Right pressed quickly between the hours and minutes of Brave's time picker said only the number,
+    /// "Minutes, list" dropped with the old focus (16 Dec 2026).
+    private static var enteredForFocus: [(words: String, at: Date)] = []
+    static func noteEntered(_ words: String) { if !words.isEmpty { enteredForFocus.append((words, Date())) } }
+    private static func dropForFocus(entered: [String]) {
+        cancel()
+        Log.io("focus moved on at once: the speech for the focus before it dropped")
+        entered.forEach { enqueue($0) }
+    }
+    private static func takeEntered() -> [String] {
+        defer { enteredForFocus = [] }
+        return enteredForFocus.filter { Date().timeIntervalSince($0.at) < 0.5 }.map(\.words)
+    }
     /// For the tests: whether a drop is waiting for the next focus's words, and whether a capital's pitch is pending.
     public static var testDropForFocusPending: Bool { dropForFocusUntil != nil }
     public static var testPitchPending: Bool { pitchNext != nil }
-    public static func testResetFocusTiming() { lastFocusAt = .distantPast; dropForFocusUntil = nil; lastFocusWords = ""; lastFocusWordsAt = .distantPast }
+    public static func testResetFocusTiming() { lastFocusAt = .distantPast; dropForFocusUntil = nil; enteredForFocus = []; lastFocusWords = ""; lastFocusWordsAt = .distantPast }
     public static func focusMoving() {
         Tones.focusTick()
         if Date().timeIntervalSince(lastFocusAt) < 0.4 { dropForFocusUntil = Date().addingTimeInterval(0.5) }
@@ -629,6 +643,8 @@ public enum Speech {
         // Another row with the same words is a move, not the same focus twice: two copies of one message in Mail's
         // list, and Up from the lower to the upper within half a second said nothing, so the upper one seemed not to
         // be there (11 Nov 2026).
+        if reason == .focusEntered { noteEntered(words) }
+        let entered = reason == .focus ? takeEntered() : []
         if reason == .focus {
             let row = obj.element.role == "AXRow" ? obj.element : nil
             let anotherRow = row.map { r in lastFocusRow.map { !r.isSame($0) } ?? false } ?? false
@@ -639,8 +655,7 @@ public enum Speech {
             dropForFocusUntil = nil
             if Date() < until,
                !words.isEmpty {
-                cancel()
-                Log.io("focus moved on at once: the speech for the focus before it dropped")
+                dropForFocus(entered: entered)
             }
         }
         enqueue(words)
@@ -652,13 +667,14 @@ public enum Speech {
     /// moments is dropped once these have words of their own, and the hint for the object is scheduled. Empty words say
     /// nothing and schedule no hint.
     public static func speakFocusWords(_ words: String, for obj: TurnOverObject) {
+        let entered = takeEntered()
         if !words.isEmpty {
             if focusWordsRepeated(words, for: obj.element, anotherRow: false) { Log.io("focus: the same words again within 0.5 s; not repeated"); return }
             lastFocusWords = words; lastFocusWordsAt = Date(); lastFocusSpokenElement = obj.element
         }
         if let until = dropForFocusUntil {
             dropForFocusUntil = nil
-            if Date() < until, !words.isEmpty { cancel(); Log.io("focus moved on at once: the speech for the focus before it dropped") }
+            if Date() < until, !words.isEmpty { dropForFocus(entered: entered) }
         }
         guard !words.isEmpty else { return }
         enqueue(words)
