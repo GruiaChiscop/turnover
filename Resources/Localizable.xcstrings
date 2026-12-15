@@ -45319,9 +45319,6 @@
         }
       }
     },
-    "system volume %lld percent" : {
-      "comment" : "The Mac's volume key was pressed: %lld is the percentage"
-    },
     "tab" : {
       "comment" : "A braille chord's command, as braille help says it\nA role, spoken after an item's name",
       "localizations" : {

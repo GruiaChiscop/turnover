@@ -13,12 +13,14 @@ public enum SystemLevelKeys {
 
     /// NSEvent.EventType.systemDefined, which CGEventType has no name for.
     nonisolated public static let eventType: UInt32 = 14
-    /// Long enough for macOS to act on the key, and for a held key's repeats to become one announcement.
-    nonisolated private static let settle: TimeInterval = 0.25
+    /// A held key is said when its repeats stop: longer than the gap between two of them.
+    nonisolated private static let heldGap: TimeInterval = 0.15
+    nonisolated private static let step: TimeInterval = 0.01
     /// Core Audio and the display can be slow to answer, so they are asked here and never on main.
     nonisolated private static let queue = DispatchQueue(label: "turnover.system-levels", qos: .userInitiated)
 
     private static var latest: [Level: Int] = [:]
+    private static var said: [Level: Int] = [:]
     /// Tests give levels of their own.
     nonisolated package static let read = Locked<@Sendable (Level) -> Int?>({ $0 == .volume ? outputVolume() : DisplayBrightness.percent() })
 
@@ -54,35 +56,88 @@ public enum SystemLevelKeys {
     /// A system-defined event: sent to main as data, since AppKit's event is needed to read it and a CGEvent can't cross.
     nonisolated public static func systemEvent(_ event: CGEvent) {
         guard let data = event.data as Data? else { return }
-        onMain { if let level = level(of: data) { pressed(level) } }
+        onMain { if let key = key(of: data) { pressed(key.level, isRepeat: key.isRepeat) } }
     }
 
     nonisolated public static func keyDown(_ event: CGEvent) {
         guard let level = level(keyCode: event.getIntegerValueField(.keyboardEventKeycode), flags: event.flags) else { return }
-        onMain { pressed(level) }
+        let isRepeat = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
+        onMain { pressed(level, isRepeat: isRepeat) }
     }
 
-    package static func level(of data: Data) -> Level? {
+    package static func key(of data: Data) -> (level: Level, isRepeat: Bool)? {
         guard let copy = CGEvent(withDataAllocator: nil, data: data as CFData), copy.type.rawValue == eventType,
-              let event = NSEvent(cgEvent: copy) else { return nil }
-        return level(subtype: Int(event.subtype.rawValue), data1: event.data1, flags: copy.flags)
+              let event = NSEvent(cgEvent: copy),
+              let level = level(subtype: Int(event.subtype.rawValue), data1: event.data1, flags: copy.flags) else { return nil }
+        return (level, event.data1 & 1 != 0)
     }
 
     // MARK: - Saying it
 
-    package static func pressed(_ level: Level) {
+    /// When a pressed key's level is said: as soon as it has changed and stands still. Waiting a fixed quarter of a second
+    /// was heard as slow, though a read takes 0.1 ms and the voice starts in 15 (the owner, 15 Dec 2026).
+    nonisolated package struct Wait: Sendable {
+        /// No change by then: the level is at its end, or was changed before the first read.
+        package static let unchanged: TimeInterval = 0.12
+        /// Still moving by then: said as it is.
+        package static let moving: TimeInterval = 0.25
+        /// Said, then looked at once more, for an output slow to take the change.
+        package static let lastLook: TimeInterval = 0.4
+        private var first: Int?, previous: Int?
+        package init() {}
+        package mutating func shouldSay(_ percent: Int, after elapsed: TimeInterval) -> Bool {
+            defer { previous = percent }
+            guard let first else { self.first = percent; return false }
+            if percent != first, percent == previous { return true }
+            return elapsed >= (percent == first ? Self.unchanged : Self.moving)
+        }
+    }
+
+    package static func pressed(_ level: Level, isRepeat: Bool = false) {
         guard announces else { return }
         let request = (latest[level] ?? 0) + 1
         latest[level] = request
-        queue.asyncAfter(deadline: .now() + settle) {
-            let percent = read.value(level)
-            onMain {
-                // A newer press says its own level, and the reader may have changed meanwhile.
-                guard latest[level] == request, announces else { return }
-                guard let percent else { Log.io("\(level) key: no level to read"); return }
-                Speech.speakMessage(words(level, percent))
-            }
+        if isRepeat { look(level, request, after: heldGap) }
+        else {
+            let start = DispatchTime.now()
+            queue.async { follow(level, request, since: start, Wait()) }
         }
+    }
+
+    /// On `queue`: reads until the level is ready to be said. Bounded by Wait's limits.
+    nonisolated private static func follow(_ level: Level, _ request: Int, since start: DispatchTime, _ wait: Wait) {
+        guard let percent = read.value(level) else { Log.io("\(level) key: no level to read"); return }
+        var wait = wait
+        let elapsed = Double(DispatchTime.now().uptimeNanoseconds - start.uptimeNanoseconds) / 1_000_000_000
+        guard wait.shouldSay(percent, after: elapsed) else {
+            queue.asyncAfter(deadline: .now() + step) { [wait] in follow(level, request, since: start, wait) }
+            return
+        }
+        Log.io("\(level) key: level known after \(Int(elapsed * 1000)) ms")
+        onMain {
+            guard say(level, percent, for: request) else { return }
+            look(level, request, after: Wait.lastLook)
+        }
+    }
+
+    /// The level once more after a while, said only if it isn't the one said last.
+    private static func look(_ level: Level, _ request: Int, after delay: TimeInterval) {
+        queue.asyncAfter(deadline: .now() + delay) {
+            guard let percent = read.value(level) else { return }
+            onMain { if said[level] != percent { say(level, percent, for: request) } }
+        }
+    }
+
+    @discardableResult
+    private static func say(_ level: Level, _ percent: Int, for request: Int) -> Bool {
+        // A newer press says its own level, and the reader may have changed meanwhile.
+        guard latest[level] == request, announces else { return false }
+        said[level] = percent
+        // As any key does, it cuts off what is being said, the level before it too; but reading on is not stopped by
+        // turning the volume.
+        if !SayAll.isRunning { Speech.cancel() }
+        Speech.speakMessage(words(level, percent))
+        return true
     }
 
     /// Tests stand in for the app having taken the reading.
@@ -99,7 +154,7 @@ public enum SystemLevelKeys {
 
     package static func words(_ level: Level, _ percent: Int) -> String {
         switch level {
-        case .volume: return String(localized: "system volume \(percent) percent", comment: "The Mac's volume key was pressed: %lld is the percentage")
+        case .volume: return String(localized: "volume \(percent) percent", comment: "The Mac's volume key was pressed: %lld is the percentage")
         case .brightness: return String(localized: "brightness \(percent) percent", comment: "The Mac's screen brightness key was pressed: %lld is the percentage")
         }
     }
