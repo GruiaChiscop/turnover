@@ -1308,6 +1308,19 @@ func webBufferTests() {
                    ["end of table", "end of table", "row 3 City, column 2", "end of table", "cap a"])
         }
     }
+    test("tables: their key lands on the start, never on the line that says they end") {
+        withTablePage(after: true) { page, text, press in
+            let start = text.range(of: "table, 2").location, end = text.range(of: "end of table").location
+            let table = page.buffer.find(from: -1, forward: true, roles: ["AXTable"])
+            expect(table?.offset, start, "the table")
+            check(page.buffer.find(from: start, forward: true, roles: ["AXTable"]) == nil, "no second stop at its end")
+            check(end != NSNotFound && page.buffer.find(from: text.length, forward: false, roles: ["AXTable"])?.offset == start, "back from below, its start")
+            _ = press("nextTable")
+            check(press("nextTable") != "end of table", "T again does not stop at the end")
+            let counted = VoiceOverKeysPlugin.pageStatistics() ?? ""
+            check(counted.contains("1 table"), "one table, counted once: \(counted)")
+        }
+    }
     test("tables: the line's edges after a cell's stop are those of the cell said") {
         withTablePage(after: true) { page, text, press in
             for (stop, said, edge, wanted) in [("moveByCharacter_back", "Name, column 1", "startOfLine", "cap d"), ("moveByCharacter_back", "Name, column 1", "endOfLine", "n")] {
@@ -1650,6 +1663,9 @@ func webBufferTests() {
                     check(trimmed.contains(WebTextInfo.leaving(list)), "the list's end line is one stop: \(heard)")
                     check(trimmed.contains { $0.lowercased().hasSuffix("c") && !$0.contains(list) }, "C, after the list's start line, says only C: \(heard)")
                     check(!trimmed.contains("s"), "the start line is not spelled (no s on the page but in it): \(heard)")
+                    // Its key stops there only, not at its end (15 Dec 2026).
+                    let first = page.buffer.find(from: -1, forward: true, roles: ["AXList"])
+                    check(first != nil && page.buffer.find(from: first?.offset ?? 0, forward: true, roles: ["AXList"]) == nil, "one stop for the list")
                     // Back the other way: past the start line, the character before it, not "end of list" (the owner, 9 Dec 2026).
                     var back: [String] = []
                     while back.count < 60, page.position > 0 { back.append(press("moveByCharacter_back").trimmingCharacters(in: .whitespaces)) }

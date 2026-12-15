@@ -458,11 +458,12 @@ extension VoiceOverKeysPlugin {
         ObjectNavigator.shared.jumpTo(spots[next], within: spots[next])   // the reading and the keyboard go with the cursor
     }
 
-    static func pageStatistics() -> String? {
+    package static func pageStatistics() -> String? {
         guard let d = API.focusTreeInterceptor else { return nil }
         var counts: [String: Int] = [:]
         // A heading wrapped over three lines is one heading: the lines that end an element, not every line (code review, 16 Oct 2026).
-        for (j, l) in d.buffer.lines.enumerated() where !d.buffer.lineContinues(j) { if let r = l.element?.role { counts[r, default: 0] += 1 } }
+        // Nor is the line that says a list or table ends a second one.
+        for (j, l) in d.buffer.lines.enumerated() where !l.boundaryIsEnd && !d.buffer.lineContinues(j) { if let r = l.element?.role { counts[r, default: 0] += 1 } }
         let kinds: [(String, (Int) -> String)] = [
             ("AXHeading", { $0 == 1 ? String(localized: "1 heading", comment: "A count on a page") : String(localized: "\(String($0)) headings", comment: "A count on a page") }),
             ("AXLink", { $0 == 1 ? String(localized: "1 link", comment: "A count on a page") : String(localized: "\(String($0)) links", comment: "A count on a page") }),

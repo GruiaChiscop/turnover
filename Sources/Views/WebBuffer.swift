@@ -1228,7 +1228,8 @@ public final class WebBuffer {
             for c in l.entering where matches(c) { out.append((l.start, c)); seen.append(c) }
             // A line that carries on the element of the line before (a heading wrapped over two lines) is not a
             // second hit: H landed on "closed beta" after the whole heading (8 Oct 2026).
-            if let el = l.element, !lineContinues(j), !seen.contains(where: { $0.isSame(el) }), matches(el) { out.append((l.start, el)) }
+            // Nor is the line that says it ends: T stopped on "end of table" after each table (the owner, 15 Dec 2026).
+            if let el = l.element, !l.boundaryIsEnd, !lineContinues(j), !seen.contains(where: { $0.isSame(el) }), matches(el) { out.append((l.start, el)) }
             // 25 Nov 2026: a Mail footer "Privacy Policy · Terms of Use · Unsubscribe" is one line whose own element is its first
             // link, so Tab and the link keys stopped on Privacy Policy and never reached Unsubscribe. A line already offered as
             // a link still offers the other links inside it; any other role offers what it did before.
