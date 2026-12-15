@@ -1215,6 +1215,18 @@ public final class WebBuffer {
         return nil
     }
 
+    /// The control or link at an offset, and how far into it the offset is.
+    func control(at offset: Int) -> (element: AXUIElement, into: Int)? {
+        let link = segment(at: offset).flatMap { $0.isLink ? $0.element : nil }
+        let line = lineIndex(at: offset).flatMap { lines[$0].isControl ? lines[$0].element : nil }
+        guard let element = link ?? line, let range = range(ofControl: element), offset >= range.0 else { return nil }
+        return (element, offset - range.0)
+    }
+    /// Where a control or link is in this copy. Nothing is asked of the page.
+    func range(ofControl element: AXUIElement) -> (Int, Int)? {
+        if let s = segments.first(where: { $0.element.isSame(element) }) { return (s.start, s.end) }
+        return lines.first { $0.element?.isSame(element) == true }.map { ($0.start, $0.end) }
+    }
     /// The first offset of an element, or of text inside it (a quick-nav target, a focused control).
     /// Whether line j carries on the element of the line before it (a long heading wrapped at the line length):
     /// one element, several lines. Anything that judges lines one by one must treat them as one (8 Oct 2026).

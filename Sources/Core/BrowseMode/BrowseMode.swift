@@ -292,6 +292,8 @@ public final class BrowseModeDocument: ScriptableObject {
     package var endReadWithoutGrowth: (generation: Int, length: Int)?
     var publicationWasEmpty = false
     var publicationAnchor: BrowseModeHandler.Saved?
+    /// The button, link or other control the reading position was on, and how far into it.
+    var publicationControl: (element: AXUIElement, into: Int)?
     var announceWhenReady = false
     // An app's session shortcut may hold commands while the destination arrives.
     var navigationWaiting = false
@@ -433,12 +435,20 @@ public final class BrowseModeDocument: ScriptableObject {
 
     /// Where to resume on a page: the place it was left, found by its line's text if the page came back rearranged
     /// (YouTube's recommendations), the occurrence nearest where it was.
-    func resumeOffset(_ saved: BrowseModeHandler.Saved?) -> Int {
+    /// `control`: what the position was on, if a control. It can rename itself: Spotify's Play became Pause as it was
+    /// pressed, and the nearest other "Play, button" was taken for it, so the next Enter started another playlist (15 Dec
+    /// 2026). The control is kept unless the same words are nearer: a list that reuses its rows moves them, not the place.
+    func resumeOffset(_ saved: BrowseModeHandler.Saved?, control: (element: AXUIElement, into: Int)? = nil) -> Int {
         var at = min(saved?.offset ?? 0, max(0, buffer.text.length - 1))
         if let saved, !saved.text.isEmpty, lineText(at: at) != saved.text {
             let matches = buffer.lines.filter { $0.end > $0.start && $0.end <= buffer.text.length &&
                 String(buffer.text.substring(with: NSRange(location: $0.start, length: min($0.end - $0.start, 120)))) == saved.text }
-            if let best = matches.min(by: { abs($0.start - saved.offset) < abs($1.start - saved.offset) }) { at = best.start }
+            let best = matches.min(by: { abs($0.start - saved.offset) < abs($1.start - saved.offset) })
+            if let best { at = best.start }
+            if let control, let (start, end) = buffer.range(ofControl: control.element),
+               best == nil || abs(start + control.into - saved.offset) <= abs(best!.start - saved.offset) {
+                at = min(start + control.into, max(start, end - 1))
+            }
         }
         return at
     }

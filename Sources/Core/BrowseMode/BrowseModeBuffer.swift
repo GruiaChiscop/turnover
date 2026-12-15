@@ -260,11 +260,12 @@ extension BrowseModeDocument {
             }
             publicationWasEmpty = buffer.lines.isEmpty
             publicationAnchor = buffer.lines.isEmpty ? nil : BrowseModeHandler.Saved(offset: position, text: lineText(at: position))
+            publicationControl = buffer.control(at: position)
         }
         buffer.didPublish = { [weak self] in
             guard let self else { return }
             let movedAt = positionMovedAt
-            if let anchor = publicationAnchor { position = resumeOffset(anchor) }
+            if let anchor = publicationAnchor { position = resumeOffset(anchor, control: publicationControl) }
             else { position = resumeOffset(BrowseModeHandler.cameBackByHistory ? BrowseModeHandler.shared.savedPosition(for: lastURL) : nil) }
             // A changed prefix gives no proof that the old offsets still describe the same selection.
             if let previous = oldSelection, previous.page == pageGeneration {
@@ -277,6 +278,7 @@ extension BrowseModeDocument {
             oldSelection = nil
             positionMovedAt = movedAt
             publicationAnchor = nil
+            publicationControl = nil
             guard API.focusTreeInterceptor === self else { return }
             if Core.active, publicationWasEmpty, !buffer.lines.isEmpty, pageLoadSounded != pageGeneration {
                 pageLoadSounded = pageGeneration

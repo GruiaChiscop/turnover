@@ -1235,6 +1235,27 @@ func webBufferTests() {
         waitForBuffer(buffer)
     }
 
+    test("reading position: a button that renames itself keeps it, and another button with its old name does not take it") {
+        func player(_ name: String, above: Bool = false) -> AXFixture {
+            let buttons = [(10, "Previous"), (11, name), (12, "Next"), (13, "Play")] + (above ? [(14, "Shuffle")] : [])
+            return AXFixture(app: "Public sample", bundle: "test.player", recorded: "", root: 0, application: 1, focus: 0, nodes: [
+                .init(id: 1, attrs: ["AXRole": .string("AXApplication"), "AXTitle": .string("Public sample"), "AXChildren": .elements([0])]),
+                .init(id: 0, attrs: ["AXRole": .string("AXWebArea"), "AXURL": .url("https://example.com/player"), "AXParent": .element(1),
+                                     "AXChildren": .elements((above ? [14] : []) + [10, 11, 12, 13])]),
+            ] + buttons.map { .init(id: $0.0, attrs: ["AXRole": .string("AXButton"), "AXTitle": .string($0.1), "AXParent": .element(0)]) })
+        }
+        for (name, above) in [("Pause", false), ("Pause", true), ("Play", true)] {
+            withFixturePage(player("Play")) { buffer, page, _ in
+                let button = AXReplay.element(11)
+                page.position = buffer.offset(of: button) ?? -1
+                AXReplay.load(player(name, above: above))
+                buffer.build(); waitForBuffer(buffer)
+                expect(page.position, buffer.offset(of: button), "on the same button, now \(name), above: \(above)")
+                check(buffer.text.substring(from: page.position).hasPrefix(name), "its line says \(name)")
+            }
+        }
+    }
+
     test("links: every link on a line is a stop; Find leaves the reading position on the match (25 Nov 2026)") {
         @MainActor func stops(_ buffer: WebBuffer, forward: Bool) -> [Int] {
             var out: [Int] = [], at = forward ? -1 : buffer.text.length + 1
