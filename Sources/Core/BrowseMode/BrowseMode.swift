@@ -467,8 +467,9 @@ public final class BrowseModeDocument: ScriptableObject {
     static let controlRoles: Set<String> = ["AXTextField", "AXTextArea", "AXButton", "AXCheckBox", "AXRadioButton", "AXPopUpButton", "AXComboBox", "AXSlider", "AXIncrementor", "AXMenuButton", "AXLink"]
     /// The containers the last reading was inside (NVDA: the control field stack between reads).
     var lastChain: [AXUIElement] = []
-    /// Looking for the page's heading levels, once at a time (BrowseModeHeadingLevels).
+    /// Asking for the page's heading levels, once at a time, and the next wait for them (BrowseModeHeadingLevels).
     var awaitingHeadingLevels = false
+    var headingLevelWait: Double?
 
     func speak(_ info: TextInfo, unit: TextUnit) {
         if let w = info as? WebTextInfo { w.previousChain = lastChain }

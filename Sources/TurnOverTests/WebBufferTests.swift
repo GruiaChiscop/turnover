@@ -1237,6 +1237,9 @@ func webBufferTests() {
 
     // 15 Dec 2026: Brave and Claude, read 0.2 s after they came to the front, gave headings without their levels.
     test("headings: a page read before its headings had levels is read again for them") {
+        let delay = BrowseModeDocument.wholeTreeDelay
+        defer { BrowseModeDocument.wholeTreeDelay = delay }
+        BrowseModeDocument.wholeTreeDelay = 0.2
         func page(level: Double?) -> AXFixture {
             var heading: [String: AXFixture.Value] = ["AXRole": .string("AXHeading"), "AXParent": .element(0), "AXChildren": .elements([20])]
             if let level { heading["AXValue"] = .number(level) }
@@ -1247,13 +1250,17 @@ func webBufferTests() {
                 .init(id: 20, attrs: ["AXRole": .string("AXStaticText"), "AXValue": .string("Title."), "AXParent": .element(10)]),
             ])
         }
-        withFixturePage(page(level: 2)) { buffer, _, _ in check(buffer.headingWithoutLevel == nil, "the level is known") }
+        withFixturePage(page(level: 2)) { buffer, _, _ in expect(buffer.headingWithoutLevel, false, "the level is known") }
         withFixturePage(page(level: nil)) { buffer, document, _ in
-            check(buffer.headingWithoutLevel != nil, "no level yet")
-            AXReplay.load(page(level: 2))
-            RunLoop.current.run(until: Date().addingTimeInterval(0.6))
+            expect(buffer.headingWithoutLevel, true, "no level yet")
+            // The first request was lost: the page is read again without levels, and asked for once more.
+            RunLoop.current.run(until: Date().addingTimeInterval(0.35))
             waitForBuffer(buffer)
-            check(buffer.headingWithoutLevel == nil, "read again as soon as it has one")
+            expect(buffer.headingWithoutLevel, true, "still none")
+            AXReplay.load(page(level: 2))
+            RunLoop.current.run(until: Date().addingTimeInterval(0.7))
+            waitForBuffer(buffer)
+            expect(buffer.headingWithoutLevel, false, "read again with its level")
             var said = ""
             Speech.sink = { said += $0 }
             document.script(named: "topOfDocument")?.handler(KeyboardGesture(identifier: "kb:control+home")!)
