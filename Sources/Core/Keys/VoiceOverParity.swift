@@ -53,12 +53,7 @@ extension VoiceOverKeysPlugin {
         }
         add("additionalContent", String(localized: "Reads additional content for the item (VO-Command-Slash)", comment: "A command, as the key list and keyboard help say it"), ["kb:turnover+command+/"]) { _ in
             guard let e = Self.cursorElement() else { return }
-            let extra = (e.attr("AXCustomContent") as? [Any] ?? []).compactMap { item -> String? in
-                guard let d = item as? [String: Any] else { return nil }
-                let label = d["label"] as? String ?? d["AXCustomContentLabel"] as? String ?? ""
-                let value = d["value"] as? String ?? d["AXCustomContentValue"] as? String ?? ""
-                return [label, value].filter { !$0.isEmpty }.joined(separator: ": ")
-            }
+            let extra = AdditionalContent.of(e).map(\.words)
             Speech.speakMessage(extra.isEmpty ? String(localized: "no additional content", comment: "Spoken message") : extra.joined(separator: ". "))
         }
 

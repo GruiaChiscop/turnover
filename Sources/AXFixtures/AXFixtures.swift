@@ -19,13 +19,14 @@ public struct AXFixture: Codable {
         public init(id: Int, attrs: [String: Value], params: [String] = [], actions: [String] = []) { self.id = id; self.attrs = attrs; self.params = params; self.actions = actions }
     }
     /// An attribute's value, as JSON: {"s": "text"}, {"n": 3}, {"b": true}, {"e": 12}, {"es": [1, 2]},
-    /// {"ss": ["a"]}, {"pt": [x, y]}, {"sz": [w, h]}, {"rg": [location, length]}, {"rc": [x, y, w, h]}, {"u": "url"}.
+    /// {"ss": ["a"]}, {"pt": [x, y]}, {"sz": [w, h]}, {"rg": [location, length]}, {"rc": [x, y, w, h]}, {"u": "url"},
+    /// {"d": "base64"}.
     public enum Value: Codable, Equatable {
         case null
         case string(String), number(Double), bool(Bool), element(Int), elements([Int]), strings([String])
-        case point(Double, Double), size(Double, Double), range(Int, Int), rect(Double, Double, Double, Double), url(String)
+        case point(Double, Double), size(Double, Double), range(Int, Int), rect(Double, Double, Double, Double), url(String), data(Data)
 
-        enum K: String, CodingKey { case s, n, b, e, es, ss, pt, sz, rg, rc, u, null }
+        enum K: String, CodingKey { case s, n, b, e, es, ss, pt, sz, rg, rc, u, d, null }
         public init(from d: Decoder) throws {
             let c = try d.container(keyedBy: K.self)
             if c.contains(.null), try c.decodeNil(forKey: .null) { self = .null }
@@ -40,6 +41,7 @@ public struct AXFixture: Codable {
             else if let v = try c.decodeIfPresent([Int].self, forKey: .rg), v.count == 2 { self = .range(v[0], v[1]) }
             else if let v = try c.decodeIfPresent([Double].self, forKey: .rc), v.count == 4 { self = .rect(v[0], v[1], v[2], v[3]) }
             else if let v = try c.decodeIfPresent(String.self, forKey: .u) { self = .url(v) }
+            else if let v = try c.decodeIfPresent(Data.self, forKey: .d) { self = .data(v) }
             else { throw DecodingError.dataCorrupted(.init(codingPath: d.codingPath, debugDescription: "unknown value")) }
         }
         public func encode(to e: Encoder) throws {
@@ -57,6 +59,7 @@ public struct AXFixture: Codable {
             case .range(let l, let n): try c.encode([l, n], forKey: .rg)
             case .rect(let x, let y, let w, let h): try c.encode([x, y, w, h], forKey: .rc)
             case .url(let v): try c.encode(v, forKey: .u)
+            case .data(let v): try c.encode(v, forKey: .d)
             }
         }
     }
@@ -323,6 +326,7 @@ public enum AXReplay {
         case .range(let l, let n): var r = CFRange(location: l, length: n); return AXValueCreate(.cfRange, &r)!
         case .rect(let x, let y, let w, let h): var r = CGRect(x: x, y: y, width: w, height: h); return AXValueCreate(.cgRect, &r)!
         case .url(let u): return (URL(string: u) ?? URL(fileURLWithPath: "/")) as CFURL
+        case .data(let d): return d as CFData
         }
     }
 

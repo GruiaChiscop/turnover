@@ -1765,7 +1765,8 @@ public final class ObjectNavigator {
         let obj = ObjectFactory.make(e)
         // (A text with its words only in its description, as Catalyst apps have, is said as other items are.)
         if e.role == "AXStaticText", let v = e.string(kAXValueAttribute), !v.isEmpty {
-            Speech.speakItem(Self.labelled(v, by: e.string(kAXDescriptionAttribute)), processed: true)
+            let details = AdditionalContent.of(e).filter(\.important).map(\.words)
+            Speech.speakItem(Speech.marked([Self.labelled(v, by: e.string(kAXDescriptionAttribute))] + details), processed: true)
             Hints.schedule(for: obj, atCursor: true)
             return
         }
