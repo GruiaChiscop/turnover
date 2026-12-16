@@ -95,7 +95,7 @@ struct Sample<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(verbatim: "# " + code).font(.caption.monospaced()).foregroundStyle(.secondary)
+            Text(verbatim: code).font(.caption.monospaced()).foregroundStyle(.secondary)
             // Well to the right: TurnOver names a nameless control after a text just above it, and would take the caption.
             VStack(alignment: .leading, spacing: 4) { content }.padding(.leading, 100)
         }

@@ -10,7 +10,7 @@ Tools/accessibility-lab/build.sh --open labels
 
 The pages: `toggles`, `pickers`, `buttons`, `values`, `text`, `containers`, `labels`, `traits`, `actions`, `rotors`,
 `notifications`. Command-1 to Command-9 and the Page menu change page; the Post menu sends each notification from any
-page, 2 seconds after it is chosen. A caption starting with `#` names the code behind each sample.
+page, 2 seconds after it is chosen. A caption above each sample names the code behind it.
 
 To read the page that is open, without starting TurnOver (attributes, the words said, the hint, the actions):
 
@@ -21,7 +21,8 @@ $(swift build -c release --scratch-path ~/Library/Developer/TurnOver/build-lab -
 
 ## What was found (macOS 27.2.1, 15 Dec 2026)
 
-Read from the accessibility tree and from TurnOver's speech builder. Not heard: TurnOver itself was not running.
+Read from the accessibility tree and from TurnOver's speech builder, not heard, except `ColorPicker`: TurnOver was
+running on that page on 16 Dec 2026, and its log has the words in the table.
 
 | What the app does | What arrives | What TurnOver does |
 | --- | --- | --- |
@@ -35,7 +36,7 @@ Read from the accessibility tree and from TurnOver's speech builder. Not heard: 
 | `accessibilitySortPriority` | Only `AXChildrenInNavigationOrder` is in that order | Reads `AXChildren` |
 | `speechSpellsOutCharacters`, `speechAdjustedPitch`, `speechAlwaysIncludesPunctuation` | `AXSpellOut`, `AXPitch`, `AXPunctuation` in the attributed string | Not used |
 | `List` row with `badge` | The text's value is the badge, its description the words | The row is "1", without its name |
-| `ColorPicker` | The value is an internal identifier | Says the identifier |
+| `ColorPicker` | The value is an internal identifier; for `Color.red` it has no colour in it | Said the identifier; now says the colour and how opaque it is ("red", "green, 50 percent opaque"), and nothing for `Color.red` |
 | `pickerStyle(.radioGroup)` and `.inline` | Both `AXSelected` and a value of 1 | "selected, checked" |
 | `.isModal` | Everything else leaves the tree while it shows | Nothing to do |
 
