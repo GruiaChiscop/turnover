@@ -53,7 +53,7 @@ public struct FormatField {
     }
 
     /// A colour in words, near enough ("dark red", "light grey"): the detail is for hearing, not matching.
-    public static func name(ofColour c: CGColor) -> String? {
+    nonisolated public static func name(ofColour c: CGColor) -> String? {
         guard let rgb = c.converted(to: CGColorSpace(name: CGColorSpace.sRGB)!, intent: .defaultIntent, options: nil), let k = rgb.components, k.count >= 3 else { return nil }
         let r = Double(k[0]), g = Double(k[1]), b = Double(k[2])
         let mx = max(r, g, b), mn = min(r, g, b)
