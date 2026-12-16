@@ -74,7 +74,7 @@ public enum Hints {
         let place = ofPlace(obj)
         if place == "" { return "" }
         let keys = obj.states.contains(.unavailable) ? "" : place ?? ofControl(obj.role)
-        return [fromApp(obj), keys].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")
+        return [fromApp(obj), keys, more(obj)].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")
     }
 
     /// For the item TurnOver's cursor is on. With the keyboard there too, as any control with focus; without it, Space
@@ -85,7 +85,7 @@ public enum Hints {
         let pressed: Set<Role> = [.button, .toggleButton, .switchControl, .menuButton, .popUpButton, .checkBox, .radioButton, .link]
         let keys = pressed.contains(obj.role) && !obj.states.contains(.unavailable) && !config.general.windowsKeys
             ? String(localized: "VO Space presses it.", comment: "A hint, said after a pause on an item the cursor is on") : ""
-        return [fromApp(obj), keys].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")
+        return [fromApp(obj), keys, more(obj)].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")
     }
 
     /// What the app itself says of an item: SwiftUI's accessibilityHint and help, AppKit's tool tip and
@@ -97,6 +97,14 @@ public enum Hints {
         let said = [obj.name, obj.value, obj.description].compactMap { $0 }.map(bare)
         if said.contains(bare(help)) { return nil }
         return help.last.map { ".!?…。".contains($0) } == true ? help : help + "."
+    }
+
+    /// That the app has more to say of the item than was said with its name (AdditionalContent), and the key that reads it.
+    static func more(_ obj: TurnOverObject) -> String? {
+        guard AdditionalContent.of(obj.element).contains(where: { !$0.important }) else { return nil }
+        let there = String(localized: "More content available.", comment: "A hint: the app has further details of this item")
+        return config.general.windowsKeys ? there
+            : there + " " + String(localized: "VO Command Slash reads it.", comment: "A hint, after 'More content available.'")
     }
 
     /// The hint for this place in an app TurnOver knows; "" when it is to have none, nil when it is like any other.

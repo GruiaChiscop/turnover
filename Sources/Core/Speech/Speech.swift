@@ -792,7 +792,10 @@ public enum Speech {
         // The pieces, each as the rules above and below give it, then said in the order the verbosity list sets
         // (Settings, Item details; everywhere or for this app), the pieces turned off left out (27 Oct 2026).
         var pieces: [(String, [String])] = []
-        if !name.isEmpty { pieces.append(("name", [name])) }
+        // (Menu items have no such details, and arrowing through a menu asks enough of the app already.)
+        let details = reason == .focusEntered || [.menuItem, .checkMenuItem, .radioMenuItem].contains(role) ? []
+            : AdditionalContent.of(obj.element).filter(\.important).map(\.words)
+        if !name.isEmpty || !details.isEmpty { pieces.append(("name", (name.isEmpty ? [] : [name]) + details)) }
         if parts.count > (name.isEmpty ? 0 : 1) { pieces.append(("role", [parts.last!])) }
         // A value that only repeats the name is not said twice (Excel's headings give both, 10 Oct 2026).
         if !reportsText, reason != .focusEntered, !Role.silentValues.contains(role), let v = obj.value, !v.isEmpty, v != name { pieces.append(("value", [v])) }

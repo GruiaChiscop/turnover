@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Tests against recorded accessibility trees (Tests/Fixtures/*.json, made with turnover-coretest --record).
+import Accessibility
 import Foundation
 import os
 import ApplicationServices
@@ -241,6 +242,44 @@ func fixtureTests() {
         navigator.reportCurrent()
         RunLoop.current.run(until: Date().addingTimeInterval(0.05))
         expect(said, ["Coffee strength, 3 of 5"], "hints off")
+    }
+    test("additional content: what is important is said with the name, the rest is announced after the pause and read by its key") {
+        func archive(_ items: [(String, String, AXCustomContent.Importance)]) -> AXFixture.Value {
+            let contents = items.map { i in let c = AXCustomContent(label: i.0, value: i.1); c.importance = i.2; return c }
+            return .data(try! NSKeyedArchiver.archivedData(withRootObject: contents, requiringSecureCoding: true))
+        }
+        let both = archive([("Caffeine", "64 milligrams", .default), ("Origin", "Brazil", .high)])
+        let node = { (id: Int, role: String, more: [String: AXFixture.Value]) in
+            AXFixture.Node(id: id, attrs: more.merging(["AXRole": .string(role), "AXParent": .element(0), "AXWindow": .element(0)]) { a, _ in a })
+        }
+        let navigator = ObjectNavigator.shared, sink = Speech.sink, saved = config, focus = API.focusObject, ancestors = API.focusAncestors
+        AXReplay.load(AXFixture(app: "Public sample", bundle: "test.app.details", recorded: "", root: 0, application: nil, focus: 4, nodes: [
+            .init(id: 0, attrs: ["AXRole": .string("AXWindow"), "AXChildren": .elements([1, 2, 3, 4])]),
+            node(1, "AXStaticText", ["AXValue": .string("Espresso"), "AXCustomContent": both]),
+            node(2, "AXButton", ["AXDescription": .string("Order"), "AXCustomContent": both]),
+            node(3, "AXButton", ["AXDescription": .string("Pay"), "AXCustomContent": archive([("Total", "2 euros", .high)])]),
+            node(4, "AXButton", ["AXDescription": .string("Done"), "AXCustomContent": .data(Data([1, 2, 3]))]),
+        ]))
+        var said: [String] = []
+        Speech.sink = { if !$0.isEmpty { said.append($0) } }
+        defer {
+            Hints.cancel(); config = saved; Speech.sink = sink
+            API.setFocusObject(focus, ancestors: ancestors); AXReplay.unload()
+        }
+        let item = { (id: Int) in ObjectFactory.make(AXReplay.element(id)) }
+        API.setFocusObject(item(4), ancestors: [])
+        config.general.keyboardStyle = "mac"
+        navigator.focusMoved(to: AXReplay.element(1), pid: AXReplay.element(1).pid)
+        navigator.reportCurrent()
+        expect(said, ["Espresso, Origin, Brazil"])
+        expect(Speech.objectPropertiesSpeech(item(2), reason: .focus), ["Order", "Origin, Brazil", "button"])
+        expect(Hints.forCursor(item(1)), "More content available. VO Command Slash reads it.")
+        expect(Hints.forCursor(item(2)), "VO Space presses it. More content available. VO Command Slash reads it.")
+        expect(Hints.forCursor(item(3)), "VO Space presses it.", "all of it was said with the name")
+        config.general.keyboardStyle = "windows"
+        expect(Hints.forCursor(item(1)), "More content available.")
+        expect(AdditionalContent.of(AXReplay.element(1)).map(\.words), ["Caffeine, 64 milligrams", "Origin, Brazil"])
+        expect(AdditionalContent.of(AXReplay.element(4)), [], "data that is no such archive")
     }
     test("Notes held folders: a row that disappeared explains why it cannot be chosen") {
         AXReplay.load(heldFolderFixture())
