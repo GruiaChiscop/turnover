@@ -659,7 +659,7 @@ public enum Speech {
             }
         }
         enqueue(words)
-        if reason == .focus { Hints.schedule(Hints.forObject(obj)) }
+        if reason == .focus { Hints.schedule(for: obj) }
     }
 
     package static var currentDateWords: String { String(localized: "current date", comment: "A state: this day in a calendar is today") }
@@ -680,7 +680,7 @@ public enum Speech {
         }
         guard !words.isEmpty else { return }
         enqueue(words)
-        Hints.schedule(Hints.forObject(obj))
+        Hints.schedule(for: obj)
     }
 
     /// NVDA: speakObjectProperties with reason CHANGE — only the named property.
@@ -804,6 +804,7 @@ public enum Speech {
         if reason == .focus, role == .tableCell, obj.element.string("AXARIACurrent") == "date" {
             states.append(currentDateWords)
         }
+        if reason != .focusEntered, let note = obj.stateNote { states.append(note) }
         if !states.isEmpty { pieces.append(("state", states)) }
         if let d = obj.description, !d.isEmpty, d != name { pieces.append(("description", [d])) }
         if reason != .focusEntered || role == .list, let k = obj.keyboardShortcut, !k.isEmpty { pieces.append(("shortcut", [k])) }
