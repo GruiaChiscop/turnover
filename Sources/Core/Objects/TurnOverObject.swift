@@ -813,6 +813,11 @@ public enum LiveRegions {
         // (The Playroom's Uno, a tester, 9 Oct 2026). Within a second and a half, a part of what was just said is not news.
         if Date().timeIntervalSince(last.1) < 1.5, !last.0.isEmpty, last.0.contains(t) { Log.io("live region: repeat of a part, not said"); return }
         last = (t, Date())
+        // The arrows crossing into another month in Chromium's calendar: the day just said names it already ("Friday,
+        // 1 January 2027", then "January 2027"; heard in Brave, 16 Dec 2026). From its month buttons it is the only news.
+        if let day = API.focusObject, day.axRole == "AXCell", day.name.contains(t), WebDateField.isInPicker(day.element) {
+            Log.io("live region: the calendar's month, said with the day"); return
+        }
         if assertive { Speech.cancel() }
         Log.io("live region: \(Log.words(String(t.prefix(80))))")
         Speech.speakNews(t)
