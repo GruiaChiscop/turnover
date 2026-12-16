@@ -447,6 +447,12 @@ public struct Config: Codable {
         /// VoiceOver's hints: after a pause on an item, what can be done with it ("Return opens its page"). On, as in
         /// VoiceOver, while people are learning TurnOver (7 Oct 2026).
         public var speakHints = true
+        /// The seconds of silence before a hint, counted from the last word said. Half a second is VoiceOver's own default
+        /// (VoiceOver Utility and its configuration, macOS 27.2.1, 16 Dec 2026). Not in Settings yet.
+        public var hintDelay = Self.defaultHintDelay
+        public static let defaultHintDelay = 0.5
+        /// What a settings file may ask for; anything else is the default.
+        static let hintDelays = 0.0...10.0
         /// Notifications from other apps (a new message, a calendar alert) read as they appear, as VoiceOver and NVDA
         /// do (a tester, 6 Oct 2026).
         public var reportNotifications = true
@@ -459,7 +465,7 @@ public struct Config: Codable {
         /// following the mouse pointer; NVDA+M). Off until asked for: a nudged mouse would otherwise start speech.
         public var mouseTracking = false
         public init() {}
-        enum Keys: String, CodingKey { case verbosity, verbosityByApp, reportObjectDescriptions, reportKeyboardShortcuts, reportObjectPositionInformation, reportDynamicContentChanges, speakHints, reportNotifications, announcePlugins, progressBars, mouseTracking }
+        enum Keys: String, CodingKey { case verbosity, verbosityByApp, reportObjectDescriptions, reportKeyboardShortcuts, reportObjectPositionInformation, reportDynamicContentChanges, speakHints, hintDelay, reportNotifications, announcePlugins, progressBars, mouseTracking }
         // Each setting falls back on its own: a settings file from before speakHints keeps the others.
         public init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: Keys.self)
@@ -473,6 +479,7 @@ public struct Config: Codable {
             verbosityByApp = (try? c.decodeIfPresent([String: Verbosity].self, forKey: .verbosityByApp)) ?? [:]
             reportDynamicContentChanges = (try? c.decodeIfPresent(Bool.self, forKey: .reportDynamicContentChanges)) ?? true
             speakHints = (try? c.decodeIfPresent(Bool.self, forKey: .speakHints)) ?? true
+            hintDelay = (try? c.decodeIfPresent(Double.self, forKey: .hintDelay)).flatMap { Self.hintDelays.contains($0) ? $0 : nil } ?? Self.defaultHintDelay
             reportNotifications = (try? c.decodeIfPresent(Bool.self, forKey: .reportNotifications)) ?? true
             announcePlugins = (try? c.decodeIfPresent(Bool.self, forKey: .announcePlugins)) ?? true
             progressBars = (try? c.decodeIfPresent(String.self, forKey: .progressBars)).flatMap { ProgressOutput.modes.contains($0) ? $0 : nil } ?? "beep"
@@ -483,7 +490,7 @@ public struct Config: Codable {
             try c.encode(verbosity, forKey: .verbosity); try c.encode(verbosityByApp, forKey: .verbosityByApp)
             try c.encode(reportObjectDescriptions, forKey: .reportObjectDescriptions); try c.encode(reportKeyboardShortcuts, forKey: .reportKeyboardShortcuts)
             try c.encode(reportObjectPositionInformation, forKey: .reportObjectPositionInformation); try c.encode(reportDynamicContentChanges, forKey: .reportDynamicContentChanges)
-            try c.encode(speakHints, forKey: .speakHints); try c.encode(reportNotifications, forKey: .reportNotifications)
+            try c.encode(speakHints, forKey: .speakHints); try c.encode(hintDelay, forKey: .hintDelay); try c.encode(reportNotifications, forKey: .reportNotifications)
             try c.encode(announcePlugins, forKey: .announcePlugins); try c.encode(progressBars, forKey: .progressBars)
             try c.encode(mouseTracking, forKey: .mouseTracking)
         }

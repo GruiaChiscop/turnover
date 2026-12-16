@@ -418,6 +418,16 @@ func policyTests() {
             expect(voiceOver(), [])
         }
     }
+    test("hints: the pause is kept in the settings file, half a second when it is missing or makes no sense") {
+        let read = { (json: String) in try? JSONDecoder().decode(Config.Presentation.self, from: Data(json.utf8)).hintDelay }
+        expect(read("{}"), 0.5)
+        expect(read(#"{"hintDelay": 2}"#), 2)
+        expect(read(#"{"hintDelay": 0}"#), 0)
+        for wrong in ["-1", "600", #""long""#, "null"] { expect(read(#"{"hintDelay": \#(wrong)}"#), 0.5, wrong) }
+        var p = Config.Presentation()
+        p.hintDelay = 1.5
+        expect((try? JSONEncoder().encode(p)).flatMap { read(String(decoding: $0, as: UTF8.self)) }, 1.5, "written and read back")
+    }
     test("hints: the pause is counted from the end of the speech, and begins again after speech that comes during it") {
         withSpeechRoutes { _, _ in
             let delay = Hints.delay, speakHints = config.presentation.speakHints
