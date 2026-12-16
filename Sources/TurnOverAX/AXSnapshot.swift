@@ -82,7 +82,7 @@ public struct AXSnapshot: Sendable {
         init(_ snapshot: AXSnapshot) { self.snapshot = snapshot }
     }
     private static let key = "com.turnover.ax.snapshot"
-    static var current: AXSnapshot? { (Thread.current.threadDictionary[key] as? Scope)?.snapshot }
+    package static var current: AXSnapshot? { (Thread.current.threadDictionary[key] as? Scope)?.snapshot }
     /// Inside a snapshot scope, whether the element was collected.
     public static func holds(_ element: AXUIElement) -> Bool {
         guard let current else { return true }
