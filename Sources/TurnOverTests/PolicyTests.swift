@@ -418,6 +418,38 @@ func policyTests() {
             expect(voiceOver(), [])
         }
     }
+    test("hints: the pause is counted from the end of the speech, and begins again after speech that comes during it") {
+        withSpeechRoutes { _, _ in
+            let delay = Hints.delay, speakHints = config.presentation.speakHints
+            var said: [String] = [], ends: [@Sendable (Bool) -> Void] = []
+            defer { ends.forEach { $0(true) }; Hints.cancel(); Hints.delay = delay; config.presentation.speakHints = speakHints }
+            Speech.outputTestDriver = { text, _, completion in said.append(text); completion.map { ends.append($0) } }
+            let run = { (s: Double) in _ = RunLoop.current.run(until: Date().addingTimeInterval(s)) }
+            Hints.delay = 0.1; config.presentation.speakHints = true
+            Core.withActiveForTesting(true) {
+                Speech.speakText("A long value")
+                Hints.schedule("The hint")
+                run(0.3)
+                expect(said, ["A long value"], "not while the item is being said")
+                ends.removeFirst()(true)
+                run(0.03)
+                expect(said, ["A long value"], "not as soon as it ends")
+                Speech.speakText("News")
+                run(0.3)
+                expect(said, ["A long value", "News"], "not over what came during the pause")
+                ends.removeFirst()(true)
+                run(0.3)
+                expect(said, ["A long value", "News", "The hint"])
+                ends.removeFirst()(true)
+                Speech.speakText("Another item")
+                Hints.schedule("Its hint")
+                Hints.cancel()
+                ends.removeFirst()(true)
+                run(0.3)
+                expect(said.last, "Another item", "a key during the item stops its hint")
+            }
+        }
+    }
     test("CoExist speech: while TurnOver is taking over, messages are said in its voice") {
         withSpeechRoutes { turnOver, voiceOver in
             Core.withActiveForTesting(false) {

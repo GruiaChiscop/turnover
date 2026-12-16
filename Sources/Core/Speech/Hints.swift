@@ -6,7 +6,28 @@ import AppKit
 
 public enum Hints {
     private static var generation = 0
+    /// The silence before a hint, counted from the last word, not the first: after "Keep warm, check box, checked, Warm for
+    /// an hour" the hint came with hardly a pause (16 Dec 2026).
     public static var delay: Double = 1.2
+    private static var waiting: (() -> Void)?
+
+    /// Run `say` once TurnOver has been quiet for `delay`, unless a key or another hint comes first. Speech that begins
+    /// during the pause, or a pause with Control, puts it off again.
+    private static func whenQuiet(_ g: Int, _ say: @escaping () -> Void) {
+        guard g == generation else { return }
+        if Speech.hasPendingOutput { waiting = { whenQuiet(g, say) }; return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+            guard g == generation else { return }
+            if Speech.hasPendingOutput { whenQuiet(g, say) } else { say() }
+        }
+    }
+
+    /// The last of what was being said has been heard, or cut off.
+    static func speechEnded() {
+        guard let w = waiting else { return }
+        waiting = nil
+        w()
+    }
 
     /// Say the hint after the pause, unless a key comes first or hints are off.
     public static func schedule(_ text: String) {
@@ -14,11 +35,11 @@ public enum Hints {
         generation += 1
         let g = generation
         let focusAt = API.focusObject?.element
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+        whenQuiet(g) {
             // Never over reading (a say all), and only for where the focus still is: a hint for the message list was
             // said as a message window came up (7 Oct 2026).
             // VoiceOver supplies its own hints while it leads in CoExist (10 Dec 2026).
-            guard g == generation, !Coexist.on || Core.active, config.presentation.speakHints, !SayAll.isRunning else { return }
+            guard !Coexist.on || Core.active, config.presentation.speakHints, !SayAll.isRunning else { return }
             if let a = focusAt, let b = API.focusObject?.element, !CFEqual(a, b) { return }
             Speech.speakText(text)
         }
@@ -31,8 +52,8 @@ public enum Hints {
         generation += 1
         let g = generation
         let focusAt = API.focusObject?.element
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-            guard g == generation, !Coexist.on || Core.active, config.presentation.speakHints, !SayAll.isRunning else { return }
+        whenQuiet(g) {
+            guard !Coexist.on || Core.active, config.presentation.speakHints, !SayAll.isRunning else { return }
             if atCursor {
                 guard let now = ObjectNavigator.shared.reviewElement, CFEqual(now, obj.element) else { return }
             } else if let a = focusAt, let b = API.focusObject?.element, !CFEqual(a, b) { return }
