@@ -259,6 +259,7 @@ open class TurnOverObject: ScriptableObject {
             if s.isEmpty, let n = incrementorValue { return n }
             // Some toolkits (wxWidgets: Bambu Studio) hand over an object's debug description as its value.
             if s.hasPrefix("<NS"), s.contains(" 0x") { return nil }
+            if role == .colorChooser { return ColorWell.words(s) }
             if s.contains(Attachments.mark) { return Attachments.expand(s, in: element, from: 0) }
             return s
         }
