@@ -36,7 +36,7 @@ func claudePopupTests() {
             Speech.sink = sink; KeyboardGesture.poster = poster
             API.setFocusObject(focus, ancestors: ancestors, interceptor: pageBefore)
             if let focus { ObjectNavigator.shared.focusMoved(to: focus.element, pid: focus.pid) }
-            // Moving the focus back schedules a spoken hint 1.2 s ahead; it must not land in a later test on a slow machine.
+            // Moving the focus back schedules a spoken hint half a second ahead; it must not land in a later test on a slow machine.
             Hints.cancel(); RunLoop.current.run(until: Date().addingTimeInterval(0.01))
             AXReplay.unload()
         }
