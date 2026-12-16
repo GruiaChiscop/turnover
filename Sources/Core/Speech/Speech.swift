@@ -267,6 +267,7 @@ public enum Speech {
                 session?.playerFinished(submission)
                 outputSubmissions.remove(submission)
                 ModeAnnouncement.outputFinished()
+                if outputSubmissions.isEmpty { Hints.speechEnded() }
             }
         }
         if let outputTestDriver { outputTestDriver(s, onStart, finished); return }
