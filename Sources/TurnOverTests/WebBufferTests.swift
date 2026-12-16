@@ -1470,6 +1470,16 @@ func webBufferTests() {
             check(hour.contains("10") && !hour.contains("selected"), "an hour: \(hour)")
             let today = Speech.objectPropertiesSpeech(ObjectFactory.make(AXReplay.element(30)), reason: .focus)
             check(today.contains("current date"), "today: \(today)")
+            // 16 Dec 2026: an arrow into another month said "Friday, 1 January 2027", then "January 2027".
+            let focus = API.focusObject
+            defer { API.setFocusObject(focus, ancestors: []) }
+            said = []
+            API.setFocusObject(ObjectFactory.make(AXReplay.element(30)), ancestors: [])
+            LiveRegions.speak("December 2026", from: AXReplay.element(14), assertive: false)
+            check(said.isEmpty, "the month with its day: \(said)")
+            API.setFocusObject(ObjectFactory.make(AXReplay.element(21)), ancestors: [])
+            LiveRegions.speak("January 2027", from: AXReplay.element(14), assertive: false)
+            check(said.joined().contains("January 2027"), "the month from the calendar's buttons: \(said)")
         }
     }
 
