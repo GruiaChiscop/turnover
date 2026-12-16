@@ -146,6 +146,7 @@ func notesViewKeyTests() {
         var said: [String] = []
         Speech.sink = { said.append($0) }; KeyboardGesture.poster = { _ in }
         defer { API.setFocusObject(nil, ancestors: []); Speech.sink = savedSink; KeyboardGesture.poster = savedPoster; AXReplay.unload() }
+        Hints.cancel()   // as the key itself does: a hint from the test before came first (16 Dec 2026)
         navigation.changeView(KeyboardGesture(identifier: "kb:command+1")!)
         notesWait { !said.isEmpty }
         expect(said.first, "list view: the view did not change")
