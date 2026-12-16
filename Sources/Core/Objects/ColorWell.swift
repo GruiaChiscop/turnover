@@ -8,7 +8,8 @@
 //   "pattern"                                 an image
 import AppKit
 
-public enum ColorWell {
+/// Not on the main actor: the pointer reader asks from its own queue.
+nonisolated public enum ColorWell {
     /// What to say for a well's value; nil when it holds nothing a person could use.
     public static func words(_ value: String) -> String? {
         if value.hasPrefix("#$") { return nil }
