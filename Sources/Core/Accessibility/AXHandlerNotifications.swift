@@ -325,7 +325,7 @@ extension AXHandler {
             EventHandler.queue(Event(.focusEntered, obj))
         case kAXAnnouncementRequestedNotification:
             // Safari announces "Page Menu, Reader Available" as each page loads, sometimes twice: the same news once.
-            if let text = info?["AXAnnouncementKey"] as? String, !text.isEmpty {
+            if let text = Self.announcementText(info) {
                 // Every announcement, with its app and priority, before any skip (review of #396, 27 Nov 2026): an app
                 // that posts at high priority cuts off reading anywhere, and this line shows which apps do.
                 Log.io("announcement from \(NSRunningApplication(processIdentifier: pid)?.bundleIdentifier ?? "pid \(pid)"), priority \(Self.announcementPriorityName(info))")
@@ -349,19 +349,43 @@ extension AXHandler {
         }
     }
 
+    /// The words of an announcement, nil when there is nothing to say. AppKit apps send a plain string as a rule; SwiftUI's
+    /// AccessibilityNotification.Announcement always sends an attributed one (measured on macOS 27.2.1, 16 Dec 2026).
+    public nonisolated static func announcementText(_ info: [String: Any]?) -> String? {
+        let words = info?[NSAccessibility.NotificationUserInfoKey.announcement.rawValue]
+        guard let text = words as? String ?? (words as? NSAttributedString)?.string,
+              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return text
+    }
+
+    /// The priority an announcement was posted at, nil if the app gave none. AppKit's is a number beside the words.
+    /// SwiftUI's is an attribute of the words, by name, with no number (measured on macOS 27.2.1, 16 Dec 2026). Its
+    /// `high` is documented to interrupt. Its `default` is too, but every ordinary announcement would then cut off
+    /// what is being said, so it waits its turn like a medium one.
+    nonisolated static func announcementPriority(_ info: [String: Any]?) -> Int? {
+        if let level = (info?[NSAccessibility.NotificationUserInfoKey.priority.rawValue] as? NSNumber)?.intValue { return level }
+        guard let words = info?[NSAccessibility.NotificationUserInfoKey.announcement.rawValue] as? NSAttributedString, words.length > 0 else { return nil }
+        switch words.attribute(NSAttributedString.Key("AXAnnouncementPriority"), at: 0, effectiveRange: nil) as? String {
+        case "AXAnnouncementPriorityHigh": return NSAccessibilityPriorityLevel.high.rawValue
+        case "AXAnnouncementPriorityDefault": return NSAccessibilityPriorityLevel.medium.rawValue
+        case "AXAnnouncementPriorityLow": return NSAccessibilityPriorityLevel.low.rawValue
+        default: return nil
+        }
+    }
+
     /// The priority an announcement was posted at, for the log: "high (90)", "medium (50)", "low (10)", or "none".
     public nonisolated static func announcementPriorityName(_ info: [String: Any]?) -> String {
-        guard let level = (info?[NSAccessibility.NotificationUserInfoKey.priority.rawValue] as? NSNumber)?.intValue else { return "none" }
+        guard let level = announcementPriority(info) else { return "none" }
         let word = level >= NSAccessibilityPriorityLevel.high.rawValue ? "high" : level >= NSAccessibilityPriorityLevel.medium.rawValue ? "medium" : "low"
         return "\(word) (\(level))"
     }
 
     /// Whether an app's announcement cuts off what is being said: only one posted at high priority
-    /// (NSAccessibilityPriorityHigh, 90, under "AXPriorityKey"), as VoiceOver does. Medium and low, and an
+    /// (NSAccessibilityPriorityHigh, 90, under "AXPriorityKey"), as VoiceOver does, or SwiftUI's `high`. Medium and low, and an
     /// announcement with no priority, wait their turn as before. DAW tools such as OSARA in REAPER post their
     /// feedback at high priority so it is heard at once, not after the last thing finishes (25 Nov 2026).
     public nonisolated static func announcementInterrupts(_ info: [String: Any]?) -> Bool {
-        guard let level = (info?[NSAccessibility.NotificationUserInfoKey.priority.rawValue] as? NSNumber)?.intValue else { return false }
+        guard let level = announcementPriority(info) else { return false }
         return level >= NSAccessibilityPriorityLevel.high.rawValue
     }
 

@@ -2,6 +2,7 @@
 // Tests of the pure parts: no application, no speech, no keyboard.
 import Foundation
 import Darwin
+import Accessibility
 import AppKit
 import AVFoundation
 import CoreGraphics
@@ -227,6 +228,29 @@ func pureTests() {
         expect(AXHandler.announcementPriorityName([key: NSNumber(value: 10)]), "low (10)")
         expect(AXHandler.announcementPriorityName(["AXAnnouncementKey": "Ok"]), "none")
         expect(AXHandler.announcementPriorityName(nil), "none")
+    }
+    test("announcements: SwiftUI's attributed words are read, with the priority set on them") {
+        // Built by the same attribute an app sets, then bridged as it is when posted.
+        func info(_ priority: AttributeScopes.AccessibilityAttributes.AnnouncementPriorityAttribute.AnnouncementPriority?) throws -> [String: Any] {
+            var words = AttributedString("Saved")
+            if let priority { words.accessibilitySpeechAnnouncementPriority = priority }
+            return ["AXAnnouncementKey": try NSAttributedString(words, including: \.accessibility)]
+        }
+        for priority in [nil, .low, .default, .high] as [AttributeScopes.AccessibilityAttributes.AnnouncementPriorityAttribute.AnnouncementPriority?] {
+            let sent = try info(priority)
+            expect(AXHandler.announcementText(sent), "Saved")
+            expect(AXHandler.announcementInterrupts(sent), priority == .high)
+        }
+        expect(AXHandler.announcementPriorityName(try info(nil)), "none")
+        expect(AXHandler.announcementPriorityName(try info(.low)), "low (10)")
+        expect(AXHandler.announcementPriorityName(try info(.default)), "medium (50)")
+        expect(AXHandler.announcementPriorityName(try info(.high)), "high (90)")
+        var both = try info(.high); both["AXPriorityKey"] = NSNumber(value: 10)
+        check(!AXHandler.announcementInterrupts(both), "the number beside the words decides")
+        expect(AXHandler.announcementText(["AXAnnouncementKey": "Saved"]), "Saved")
+        expect(AXHandler.announcementText(["AXAnnouncementKey": NSAttributedString(string: " ")]), nil)
+        expect(AXHandler.announcementText(["AXAnnouncementKey": ""]), nil)
+        expect(AXHandler.announcementText(nil), nil)
     }
     test("status menus: failed AX press remembers a menu that opened and closed before the check") {
         let before = Date(timeIntervalSinceReferenceDate: 100)
