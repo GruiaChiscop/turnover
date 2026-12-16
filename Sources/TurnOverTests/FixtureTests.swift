@@ -272,6 +272,7 @@ func fixtureTests() {
         navigator.focusMoved(to: AXReplay.element(1), pid: AXReplay.element(1).pid)
         navigator.reportCurrent()
         expect(said, ["Espresso, Origin, Brazil"])
+        expect(Speech.objectPropertiesSpeech(item(1), reason: .query), ["Espresso", "Origin, Brazil"])
         expect(Speech.objectPropertiesSpeech(item(2), reason: .focus), ["Order", "Origin, Brazil", "button"])
         expect(Hints.forCursor(item(1)), "More content available. VO Command Slash reads it.")
         expect(Hints.forCursor(item(2)), "VO Space presses it. More content available. VO Command Slash reads it.")
