@@ -52,6 +52,42 @@ if args.contains("--record") {
     print("recorded \(t.value.nodes.count) elements of \(app.localizedName ?? "") (\(shownTitle)) in \(Int(t.ms)) ms")
     exit(0)
 }
+if args.contains("--say-window") {
+    // What an app gives and what TurnOver makes of it, item by item: --say-window <bundle id>. Under each item: its
+    // attributes, the words said on reaching it, the hint after a pause, and its own actions. For the Accessibility Lab
+    // (Tools/accessibility-lab); it prints the window's text, so not for a window with private content. (15 Dec 2026)
+    guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: opt("--say-window") ?? "").first else { print("not running"); exit(1) }
+    let ax = AXUIElementCreateApplication(app.processIdentifier)
+    guard let window = ax.element(kAXFocusedWindowAttribute) ?? ax.element(kAXMainWindowAttribute) ?? ax.elements(kAXWindowsAttribute).first else { print("no window"); exit(1) }
+    // Attributes every element has, or that say nothing about what the app's author wrote.
+    let plain: Set<String> = [kAXRoleAttribute, kAXParentAttribute, kAXChildrenAttribute, kAXWindowAttribute, kAXTopLevelUIElementAttribute,
+                              kAXPositionAttribute, kAXSizeAttribute, "AXFrame", "AXActivationPoint", "AXChildrenInNavigationOrder", "AXVisibleChildren",
+                              "AXPath", "AXAutoInteractable", "AXDirectTouchOptions", "AXLayoutDirection", "AXVisibleCharacterRange", "AXFocused"]
+    var visited = 0
+    func show(_ e: AXUIElement, _ depth: Int) {
+        visited += 1
+        guard visited < 1500, depth < 40 else { return }
+        let pad = String(repeating: "  ", count: depth)
+        if let caption = e.string(kAXValueAttribute), caption.hasPrefix("# ") { print("\n\(caption)"); return }
+        let names = (e.attributeNamesResult().value as? [String]) ?? []
+        let given = names.filter { !plain.contains($0) }.sorted().compactMap { n -> String? in
+            guard let v = e.attr(n) else { return nil }
+            let text = CFGetTypeID(v as CFTypeRef) == AXUIElementGetTypeID() ? "<element>" : ((v as? NSAttributedString)?.string ?? "\(v)").split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            return text.isEmpty || text == "( )" || text == "[]" ? nil : "\(n.replacingOccurrences(of: "AX", with: ""))=\(text.prefix(160))"
+        }
+        print("\(pad)\(e.role)  \(given.joined(separator: "; "))")
+        let actions = ((e.actionNamesResult().value as? [String]) ?? []).map { $0.replacingOccurrences(of: "\n", with: " ") }
+        if !actions.isEmpty { print("\(pad)  actions: \(actions.joined(separator: " | "))") }
+        let obj = ObjectFactory.make(e)
+        print("\(pad)  SAID: \(Speech.objectPropertiesSpeech(obj, reason: .focus).joined(separator: ", "))")
+        let hint = Hints.forObject(obj)
+        if !hint.isEmpty { print("\(pad)  HINT: \(hint)") }
+        for c in e.elements(kAXChildrenAttribute) where c.role != "AXScrollBar" { show(c, depth + 1) }
+    }
+    show(window, 0)
+    print("\n\(visited) elements")
+    exit(0)
+}
 if args.contains("--root") {
     // How browse mode finds a window's current page when its own has been replaced (followCurrentRoot): the window
     // collected as it does, then the page looked for in the collection, beside the same search asked live.

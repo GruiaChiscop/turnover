@@ -144,7 +144,7 @@ nonisolated package enum PointerReader {
         s.help = text(kAXHelpAttribute)
         s.roleDescription = text(kAXRoleDescriptionAttribute)
         if let v = a[kAXValueAttribute] {
-            if let str = v as? String { s.value = String(str.prefix(longestValue)) }
+            if let str = v as? String { s.value = String((s.axRole == "AXColorWell" ? ColorWell.words(str) ?? "" : str).prefix(longestValue)) }
             else if let n = v as? NSNumber {
                 s.number = n.intValue
                 if !numberStates.contains(s.axRole), s.subrole != "AXSwitch", s.subrole != "AXToggle" { s.value = n.stringValue }

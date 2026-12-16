@@ -1083,6 +1083,17 @@ func pureTests() {
         expect(FormatField.name(ofColour: c(0, 0, 1)), "blue")
         expect(FormatField.name(ofColour: c(0.5, 0.5, 0.5)), "light grey")
     }
+    test("colour well: the colour in words, never the app's identifier") {
+        expect(ColorWell.words("rgb 1 0 0 1"), "red")
+        expect(ColorWell.words("rgb 0.2 0.5 0.3 0.5"), "green, 50 percent opaque")
+        expect(ColorWell.words("cmyk 0 0 0 1 1"), "black")
+        expect(ColorWell.words("System systemRedColor"), "red")
+        expect(ColorWell.words("System noSuchColor"), nil)
+        expect(ColorWell.words("#$customDynamic 895041B2-CA6A-4DCE-AC27-F2A127A4C76A"), nil)
+        expect(ColorWell.words("Crayons Salmon"), "Salmon")
+        expect(ColorWell.words("rgb"), "rgb")
+        expect(ColorWell.words(""), nil)
+    }
     test("Developer switch: each copy's other is the other, and only TurnOver's two identifiers are recorded") {
         expect(ActiveReader.other(than: ActiveReader.published), ActiveReader.developer)
         expect(ActiveReader.other(than: ActiveReader.developer), ActiveReader.published)
