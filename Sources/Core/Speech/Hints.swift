@@ -7,8 +7,9 @@ import AppKit
 public enum Hints {
     private static var generation = 0
     /// The silence before a hint, counted from the last word, not the first: after "Keep warm, check box, checked, Warm for
-    /// an hour" the hint came with hardly a pause (16 Dec 2026).
-    public static var delay: Double = 1.2
+    /// an hour" the hint came with hardly a pause (16 Dec 2026). Half a second is VoiceOver's own default, counted the same
+    /// way (VoiceOver Utility and its configuration, macOS 27.2.1).
+    public static var delay: Double = 0.5
     private static var waiting: (() -> Void)?
 
     /// Run `say` once TurnOver has been quiet for `delay`, unless a key or another hint comes first. Speech that begins
