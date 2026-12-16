@@ -206,10 +206,12 @@ func fixtureTests() {
         expect(Hints.forObject(item(2)), "Space presses it.", "a tool tip that is only the name")
         expect(Hints.forObject(item(3)), "Made of steel!", "a text has the app's hint alone")
         expect(Hints.forObject(item(7)), "Fill the kettle first.", "a disabled button keeps the app's hint, not the key")
-        config.general.windowsKeys = false
+        config.general.keyboardStyle = "mac"
         expect(Hints.forCursor(item(1)), "Starts the kettle. VO Space presses it.", "the keyboard is elsewhere")
         expect(Hints.forCursor(item(8)), "Space presses it.", "the keyboard is on it too")
         expect(Hints.forCursor(item(7)), "Fill the kettle first.")
+        config.general.keyboardStyle = "windows"
+        expect(Hints.forCursor(item(1)), "Starts the kettle.", "VO Space is not a key there")
     }
     test("app values: words for a value are said where the control has none, and after a check box's state") {
         AXReplay.load(appWordsFixture())
