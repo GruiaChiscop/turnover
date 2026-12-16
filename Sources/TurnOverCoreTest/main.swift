@@ -54,8 +54,8 @@ if args.contains("--record") {
 }
 if args.contains("--say-window") {
     // What an app gives and what TurnOver makes of it, item by item: --say-window <bundle id>. Under each item: its
-    // attributes, the words said on reaching it, the hint after a pause, and its own actions. For the Accessibility Lab
-    // (Tools/accessibility-lab); it prints the window's text, so not for a window with private content. (15 Dec 2026)
+    // attributes, the words said on reaching it, the hint after a pause, and its own actions. For a test app with
+    // public samples: it prints the window's text, so not for a window with private content. (15 Dec 2026)
     guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: opt("--say-window") ?? "").first else { print("not running"); exit(1) }
     let ax = AXUIElementCreateApplication(app.processIdentifier)
     guard let window = ax.element(kAXFocusedWindowAttribute) ?? ax.element(kAXMainWindowAttribute) ?? ax.elements(kAXWindowsAttribute).first else { print("no window"); exit(1) }
