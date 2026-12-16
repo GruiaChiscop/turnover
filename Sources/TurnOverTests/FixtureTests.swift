@@ -179,6 +179,67 @@ func fixtureTests() {
         expect(AXReplay.root!.elements(kAXSelectedRowsAttribute).compactMap { AXReplay.id(of: $0) }, [2], "the chosen folder changes the provider selection")
         expect(said, ["Second folder, selected"], "Return and Space share heldChoose and must provide spoken confirmation")
     }
+    // What SwiftUI's accessibility modifiers come to on the Mac (macOS 27.2.1, 16 Dec 2026), with made-up words.
+    func appWordsFixture() -> AXFixture {
+        func item(_ id: Int, _ role: String, _ more: [String: AXFixture.Value]) -> AXFixture.Node {
+            .init(id: id, attrs: more.merging(["AXRole": .string(role), "AXParent": .element(0), "AXWindow": .element(0)]) { a, _ in a })
+        }
+        return AXFixture(app: "Public sample", bundle: "test.app.words", recorded: "", root: 0, application: nil, focus: 8, nodes: [
+            .init(id: 0, attrs: ["AXRole": .string("AXWindow"), "AXChildren": .elements([1, 2, 3, 4, 5, 6, 7, 8])]),
+            item(1, "AXButton", ["AXDescription": .string("Brew"), "AXHelp": .string("Starts the kettle")]),
+            item(2, "AXButton", ["AXDescription": .string("Hide Sidebar"), "AXHelp": .string("Hide sidebar.")]),
+            item(3, "AXStaticText", ["AXDescription": .string("Coffee strength"), "AXValue": .string("3 of 5"), "AXHelp": .string("Made of steel!")]),
+            item(4, "AXCheckBox", ["AXDescription": .string("Keep warm"), "AXValue": .number(1), "AXValueDescription": .string("Warm for an hour")]),
+            item(5, "AXUnknown", ["AXDescription": .string("Lamp"), "AXValueDescription": .string("Green")]),
+            item(6, "AXCheckBox", ["AXDescription": .string("Timer"), "AXValue": .number(0), "AXValueDescription": .string("Off")]),
+            item(7, "AXButton", ["AXDescription": .string("Pour"), "AXHelp": .string("Fill the kettle first"), "AXEnabled": .bool(false)]),
+            item(8, "AXButton", ["AXDescription": .string("Done")]),
+        ])
+    }
+    test("app hints: what the app says of an item comes before the keys, and not when it repeats the name") {
+        let saved = config, focus = API.focusObject, ancestors = API.focusAncestors
+        AXReplay.load(appWordsFixture())
+        defer { config = saved; API.setFocusObject(focus, ancestors: ancestors); AXReplay.unload() }
+        let item = { (id: Int) in ObjectFactory.make(AXReplay.element(id)) }
+        API.setFocusObject(item(8), ancestors: [])
+        expect(Hints.forObject(item(1)), "Starts the kettle. Space presses it.")
+        expect(Hints.forObject(item(2)), "Space presses it.", "a tool tip that is only the name")
+        expect(Hints.forObject(item(3)), "Made of steel!", "a text has the app's hint alone")
+        expect(Hints.forObject(item(7)), "Fill the kettle first.", "a disabled button keeps the app's hint, not the key")
+        config.general.windowsKeys = false
+        expect(Hints.forCursor(item(1)), "Starts the kettle. VO Space presses it.", "the keyboard is elsewhere")
+        expect(Hints.forCursor(item(8)), "Space presses it.", "the keyboard is on it too")
+        expect(Hints.forCursor(item(7)), "Fill the kettle first.")
+    }
+    test("app values: words for a value are said where the control has none, and after a check box's state") {
+        AXReplay.load(appWordsFixture())
+        defer { AXReplay.unload() }
+        let words = { (id: Int) in Speech.objectPropertiesSpeech(ObjectFactory.make(AXReplay.element(id)), reason: .query) }
+        expect(words(4), ["Keep warm", "check box", "checked", "Warm for an hour"])
+        expect(words(5), ["Lamp", "Green"])
+        expect(words(6), ["Timer", "check box", "not checked"], "words that only repeat the state")
+    }
+    test("app labels: the cursor says a text's own label with its words, once, and the hint after the pause") {
+        let navigator = ObjectNavigator.shared, sink = Speech.sink, saved = config, delay = Hints.delay
+        let focus = API.focusObject, ancestors = API.focusAncestors
+        AXReplay.load(appWordsFixture())
+        var said: [String] = []
+        Speech.sink = { if !$0.isEmpty { said.append($0) } }
+        Hints.delay = 0.01; config.presentation.speakHints = true
+        defer {
+            Hints.cancel(); Hints.delay = delay; config = saved; Speech.sink = sink
+            API.setFocusObject(focus, ancestors: ancestors); AXReplay.unload()
+        }
+        API.setFocusObject(ObjectFactory.make(AXReplay.element(8)), ancestors: [])
+        navigator.focusMoved(to: AXReplay.element(3), pid: AXReplay.element(3).pid)
+        navigator.reportCurrent()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        expect(said, ["Coffee strength, 3 of 5", "Made of steel!"])
+        said.removeAll(); config.presentation.speakHints = false
+        navigator.reportCurrent()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        expect(said, ["Coffee strength, 3 of 5"], "hints off")
+    }
     test("Notes held folders: a row that disappeared explains why it cannot be chosen") {
         AXReplay.load(heldFolderFixture())
         let navigator = ObjectNavigator.shared, sink = Speech.sink

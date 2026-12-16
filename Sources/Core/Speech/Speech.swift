@@ -638,7 +638,7 @@ public enum Speech {
             }
         }
         enqueue(words)
-        if reason == .focus { Hints.schedule(Hints.forObject(obj)) }
+        if reason == .focus { Hints.schedule(for: obj) }
     }
 
     /// The words a plugin script gave for a focus, said in place of `speakObject`'s, with what `speakObject` does for a
@@ -656,7 +656,7 @@ public enum Speech {
         }
         guard !words.isEmpty else { return }
         enqueue(words)
-        Hints.schedule(Hints.forObject(obj))
+        Hints.schedule(for: obj)
     }
 
     /// NVDA: speakObjectProperties with reason CHANGE — only the named property.
@@ -771,7 +771,8 @@ public enum Speech {
         if parts.count > (name.isEmpty ? 0 : 1) { pieces.append(("role", [parts.last!])) }
         // A value that only repeats the name is not said twice (Excel's headings give both, 10 Oct 2026).
         if !reportsText, reason != .focusEntered, !Role.silentValues.contains(role), let v = obj.value, !v.isEmpty, v != name { pieces.append(("value", [v])) }
-        let states = statesSpeech(role: role, states: obj.states, reason: reason)
+        var states = statesSpeech(role: role, states: obj.states, reason: reason)
+        if reason != .focusEntered, let note = obj.stateNote { states.append(note) }
         if !states.isEmpty { pieces.append(("state", states)) }
         if let d = obj.description, !d.isEmpty, d != name { pieces.append(("description", [d])) }
         if reason != .focusEntered || role == .list, let k = obj.keyboardShortcut, !k.isEmpty { pieces.append(("shortcut", [k])) }

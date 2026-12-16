@@ -228,8 +228,7 @@ public final class VoiceOverKeysPlugin: GlobalPlugin {
         add("hint", String(localized: "Reads the hint for the item (VO-Shift-N)", comment: "A command, as the key list and keyboard help say it"), ["kb:turnover+shift+n"]) { g in
             // Music, Podcasts and TV: what is playing (the app's own script; the table's hint won before, 8 Oct 2026).
             if let s = ScriptHandler.findScript(named: "media_nowPlaying") { s.handler(g); return }
-            let h = API.focusObject.map { Hints.forObject($0) } ?? ""
-            Speech.speakMessage(h.isEmpty ? String(localized: "no hint", comment: "Spoken message") : h)
+            ObjectNavigator.shared.readHint()
         }
         add("readWindow", String(localized: "Reads everything in the window (VO-Shift-W)", comment: "A command, as the key list and keyboard help say it"), ["kb:turnover+shift+w"]) { _ in ObjectNavigator.shared.readWindow() }
         add("linkAddress", String(localized: "Reads a link's address (VO-Shift-U)", comment: "A command, as the key list and keyboard help say it"), ["kb:turnover+shift+u"]) { _ in ObjectNavigator.shared.readURL() }

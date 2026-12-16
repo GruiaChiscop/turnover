@@ -1664,6 +1664,14 @@ public final class ObjectNavigator {
         Speech.speakMessage(h.isEmpty ? String(localized: "no help tag", comment: "An item with no help tag") : h)
     }
 
+    /// VO-Shift-N: the hint for the item the cursor is on, at once.
+    public func readHint() {
+        let none = { Speech.speakMessage(String(localized: "no hint", comment: "Spoken message")) }
+        guard let cur = liveCursor(otherwise: none) else { return }
+        let h = Hints.forCursor(ObjectFactory.make(cur))
+        if h.isEmpty { none() } else { Speech.speakMessage(h) }
+    }
+
     /// VO-Shift-U: a link's address.
     public func readURL() {
         guard let cur = liveCursor() else { return }
@@ -1757,7 +1765,8 @@ public final class ObjectNavigator {
         let obj = ObjectFactory.make(e)
         // (A text with its words only in its description, as Catalyst apps have, is said as other items are.)
         if e.role == "AXStaticText", let v = e.string(kAXValueAttribute), !v.isEmpty {
-            Speech.speakItem(v, processed: true)
+            Speech.speakItem(Self.labelled(v, by: e.string(kAXDescriptionAttribute)), processed: true)
+            Hints.schedule(for: obj, atCursor: true)
             return
         }
         var parts = Speech.objectPropertiesSpeech(obj, reason: .query)
@@ -1774,6 +1783,16 @@ public final class ObjectNavigator {
         if parts.isEmpty { parts = [obj.role.displayString] }
         if parts.joined().trimmingCharacters(in: .whitespaces).isEmpty { Log.io("review: nothing to say for \(e.role) \(e.string(kAXSubroleAttribute) ?? "")") }
         Speech.speakItem(parts.joined(separator: ", "))
+        Hints.schedule(for: obj, atCursor: true)
+    }
+
+    /// A text with a label of its own beside its words ("Coffee strength" and "3 of 5": SwiftUI's accessibilityLabel and
+    /// accessibilityValue; only "3 of 5" was said, 16 Dec 2026). Many apps give the same words as both: said once.
+    static func labelled(_ words: String, by label: String?) -> String {
+        guard let label = label?.trimmingCharacters(in: .whitespacesAndNewlines), !label.isEmpty, !TurnOverObject.isClassName(label) else { return words }
+        if words.localizedCaseInsensitiveContains(label) { return words }
+        if label.localizedCaseInsensitiveContains(words) { return label }
+        return Speech.marked([label, words])
     }
 
     /// Activate the navigator object: press it, or put the keyboard focus in it when it is for typing.

@@ -317,7 +317,10 @@ open class TurnOverObject: ScriptableObject {
         return nil
     }
     private lazy var _value: String? = {
-        guard let v = element.attr(kAXValueAttribute) else { return incrementorValue }
+        guard let v = element.attr(kAXValueAttribute) else {
+            // Only words for the value, no value: a SwiftUI shape or picture with accessibilityValue (16 Dec 2026).
+            return incrementorValue ?? element.string(kAXValueDescriptionAttribute).flatMap { $0.isEmpty ? nil : $0 }
+        }
         if let s = v as? String {
             if s.isEmpty, let n = incrementorValue { return n }
             // Some toolkits (wxWidgets: Bambu Studio) hand over an object's debug description as its value.
@@ -353,6 +356,17 @@ open class TurnOverObject: ScriptableObject {
         if let u = v as? URL { return u.absoluteString }
         return nil
     }()
+
+    /// What the app says of a check box's or switch's value beside its state ("Warm for an hour": SwiftUI's
+    /// accessibilityValue on a Toggle, 16 Dec 2026). Not a value: those controls' news is their state. Nil when it only
+    /// says the state again.
+    public var stateNote: String? {
+        guard [.checkBox, .radioButton, .toggleButton, .switchControl].contains(role),
+              let words = element.string(kAXValueDescriptionAttribute)?.trimmingCharacters(in: .whitespacesAndNewlines), !words.isEmpty, words != name else { return nil }
+        let state = ["0", "1", "2", "on", "off", "checked", "unchecked", "not checked", "mixed", "true", "false"]
+            + [State.checked, .halfChecked, .on, .pressed, .selected].map { $0.displayString.lowercased() }
+        return state.contains(words.lowercased()) ? nil : words
+    }
 
     open var states: Set<State> { _states }
     private lazy var _states: Set<State> = {
