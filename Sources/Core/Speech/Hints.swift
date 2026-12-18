@@ -15,7 +15,7 @@ public enum Hints {
     /// during the pause, or a pause with Control, puts it off again.
     private static func whenQuiet(_ g: Int, _ say: @escaping () -> Void) {
         guard g == generation else { return }
-        if Speech.hasPendingOutput { waiting = { whenQuiet(g, say) }; return }
+        if Speech.hasPendingOutput { if waiting != nil { Log.io("hint: an earlier one waiting for speech to end is replaced") }; waiting = { whenQuiet(g, say) }; return }
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
             guard g == generation else { return }
             if Speech.hasPendingOutput { whenQuiet(g, say) } else { say() }
@@ -29,6 +29,19 @@ public enum Hints {
         w()
     }
 
+    /// Why a hint due after its pause was not said, for the log: one went missing as an app opened (18 Dec 2026).
+    private static func dropped(_ why: String) { Log.io("hint not said: \(why)") }
+    private static func readerAway() -> Bool {
+        if Coexist.on, !Core.active { dropped("VoiceOver reads here"); return true }
+        if SayAll.isRunning { dropped("say all is reading"); return true }
+        return !config.presentation.speakHints
+    }
+    private static func focusMoved(from a: AXUIElement?) -> Bool {
+        guard let a, let b = API.focusObject?.element, !CFEqual(a, b) else { return false }
+        dropped("the focus moved from \(a.role) to \(b.role)")
+        return true
+    }
+
     /// Say the hint after the pause, unless a key comes first or hints are off.
     public static func schedule(_ text: String) {
         guard config.presentation.speakHints, !text.isEmpty else { return }
@@ -39,8 +52,7 @@ public enum Hints {
             // Never over reading (a say all), and only for where the focus still is: a hint for the message list was
             // said as a message window came up (7 Oct 2026).
             // VoiceOver supplies its own hints while it leads in CoExist (10 Dec 2026).
-            guard !Coexist.on || Core.active, config.presentation.speakHints, !SayAll.isRunning else { return }
-            if let a = focusAt, let b = API.focusObject?.element, !CFEqual(a, b) { return }
+            if readerAway() || focusMoved(from: focusAt) { return }
             Speech.speakText(text)
         }
     }
@@ -53,12 +65,12 @@ public enum Hints {
         let g = generation
         let focusAt = API.focusObject?.element
         whenQuiet(g) {
-            guard !Coexist.on || Core.active, config.presentation.speakHints, !SayAll.isRunning else { return }
+            if readerAway() { return }
             if atCursor {
-                guard let now = ObjectNavigator.shared.reviewElement, CFEqual(now, obj.element) else { return }
-            } else if let a = focusAt, let b = API.focusObject?.element, !CFEqual(a, b) { return }
+                guard let now = ObjectNavigator.shared.reviewElement, CFEqual(now, obj.element) else { dropped("the cursor moved"); return }
+            } else if focusMoved(from: focusAt) { return }
             let text = atCursor ? forCursor(obj) : forObject(obj)
-            if !text.isEmpty { Speech.speakText(text) }
+            if !text.isEmpty { Speech.speakText(text) } else { Log.io("hint: none for \(obj.element.role)") }
         }
     }
 
