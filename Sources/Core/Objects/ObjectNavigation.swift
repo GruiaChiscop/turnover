@@ -758,7 +758,9 @@ public final class ObjectNavigator {
     /// SwiftUI's LazyVStack, LazyVGrid and their like: a list or grid that holds only the items near the part on screen.
     nonisolated static let lazyRole = "AXOpaqueProviderGroup"
 
-    /// A group: one of those, or a named container holding two or more items. An unnamed container is only layout:
+    /// A group: one of those, or a named container holding anything. With one item in it, it was walked into and its name
+    /// was never said: two addresses, each with its "Change" button, sounded the same. VoiceOver stops on it as on any
+    /// other (the owner's trial in Accessibility Lab, 24 Dec 2026). An unnamed container is only layout:
     /// its items sit at the level above (so a window is not a nest of empty groups to dig through).
     public static func isGroup(_ e: AXUIElement) -> Bool {
         let role = e.role
@@ -771,8 +773,12 @@ public final class ObjectNavigator {
            (1...6).contains(count), areSegments(e.elements(kAXChildrenAttribute)) { return false }
         if groupRoles.contains(role) { return true }
         if role == "AXScrollArea", isOwnStop(scrollArea: e) { return true }
-        let named = !(e.string(kAXTitleAttribute) ?? "").isEmpty || !(e.string(kAXDescriptionAttribute) ?? "").isEmpty
-        return named && e.elements(kAXChildrenAttribute).count >= 2
+        let title = e.string(kAXTitleAttribute) ?? "", description = e.string(kAXDescriptionAttribute) ?? ""
+        guard count > 0, !title.isEmpty || !description.isEmpty else { return false }
+        if count > 1 { return true }
+        // Chromium's group round the whole page has the window's own name, and tells nothing (Claude, Spotify, 24 Dec 2026).
+        let window = e.element(kAXWindowAttribute)?.string(kAXTitleAttribute) ?? ""
+        return window.isEmpty || (title != window && description != window)
     }
 
     /// VoiceOver stops on a scroll area, named or not, and goes in only when asked (the owner's trial in Accessibility Lab,

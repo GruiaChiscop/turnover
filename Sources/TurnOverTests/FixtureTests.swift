@@ -614,6 +614,43 @@ func fixtureTests() {
         expect(ObjectNavigator.groupItems(AXReplay.root!).compactMap { AXReplay.id(of: $0) }, [6, 8, 7, 9, 4, 3, 10],
                "close, minimise, full screen, title, toolbar, sidebar, content")
     }
+    test("navigation: a named group with one item is a stop, so that its name is heard") {
+        let saved = config, sink = Speech.sink
+        config.general.focusFollowsCursor = "off"
+        config.general.navigateByGroups = true
+        var words: [String] = []
+        Speech.sink = { words.append($0) }
+        func node(_ id: Int, _ role: String, in parent: Int, _ y: Double, children: [Int] = [], name: String? = nil) -> AXFixture.Node {
+            var a: [String: AXFixture.Value] = ["AXRole": .string(role), "AXParent": .element(parent), "AXWindow": .element(0),
+                                                "AXPosition": .point(10, y), "AXSize": .size(200, 16)]
+            if !children.isEmpty { a["AXChildren"] = .elements(children) }
+            if let name { a["AXDescription"] = .string(name) }
+            return .init(id: id, attrs: a)
+        }
+        AXReplay.load(AXFixture(app: "Accessibility Lab", bundle: "com.turnover.accessibility-lab", recorded: "", root: 0, application: nil, focus: 1, nodes: [
+            .init(id: 0, attrs: ["AXRole": .string("AXWindow"), "AXTitle": .string("Public shop"), "AXChildren": .elements([1, 2, 4, 6, 8]), "AXPosition": .point(0, 0), "AXSize": .size(600, 400)]),
+            node(1, "AXButton", in: 0, 10, name: "Before"),
+            node(2, "AXGroup", in: 0, 40, children: [3], name: "Delivery address"), node(3, "AXButton", in: 2, 40, name: "Change"),
+            node(4, "AXGroup", in: 0, 70, children: [5], name: "Billing address"), node(5, "AXButton", in: 4, 70, name: "Change"),
+            node(6, "AXGroup", in: 0, 100, children: [7]), node(7, "AXButton", in: 6, 100, name: "Nameless layout"),
+            node(8, "AXGroup", in: 0, 130, children: [9], name: "Public shop"), node(9, "AXButton", in: 8, 130, name: "Pay"),
+        ]))
+        ObjectNavigator.forgetGroupItems()
+        defer {
+            AXReplay.unload(); ObjectNavigator.forgetGroupItems()
+            config = saved; Speech.sink = sink
+        }
+        expect(ObjectNavigator.groupItems(AXReplay.root!).compactMap { AXReplay.id(of: $0) }, [1, 2, 4, 7, 9],
+               "the named groups, and into the nameless one and the one with only the window's name")
+        let navigator = ObjectNavigator.shared
+        navigator.focusMoved(to: AXReplay.focus!, pid: AXReplay.focus!.pid)
+        navigator.groupStep(forward: true)
+        check(words.last?.contains("Delivery address") == true, "its name is said: \(words.last ?? "")")
+        navigator.interact()
+        expect(navigator.reviewElement.flatMap { AXReplay.id(of: $0) }, 3)
+        navigator.stopInteracting()
+        expect(navigator.reviewElement.flatMap { AXReplay.id(of: $0) }, 2, "and out to it again")
+    }
     test("navigation: a collection view is gone into and out of once, unless its sections tell something") {
         let saved = config, sink = Speech.sink
         config.general.focusFollowsCursor = "off"
