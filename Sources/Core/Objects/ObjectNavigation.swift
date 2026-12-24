@@ -1829,13 +1829,19 @@ public final class ObjectNavigator {
     /// VO-Return: select the item: a row in its list, or a menu item.
     public func selectItem() {
         guard let cur = liveCursor() else { return }
-        if cur.role == "AXRow", let list = cur.element(kAXParentAttribute) {
-            let r = list.set(kAXSelectedRowsAttribute, [cur] as CFArray)
-            Log.io("review: select row → \(r.rawValue)")
-            if r == .success { Speech.speakMessage(String(localized: "selected", comment: "Spoken message")) } else { activate() }
-            return
-        }
+        if cur.role == "AXRow", selectRow(cur) { return }
         activate()
+    }
+
+    /// Selects a row in its list, and says so only when it is: a SwiftUI List without a selection leaves it as it was
+    /// (Accessibility Lab, 24 Dec 2026).
+    private func selectRow(_ row: AXUIElement) -> Bool {
+        guard let list = row.element(kAXParentAttribute) else { return false }
+        let r = list.set(kAXSelectedRowsAttribute, [row] as CFArray)
+        let chosen = r == .success && list.elements(kAXSelectedRowsAttribute).contains { $0.isSame(row) }
+        Log.io("review: select row → \(r.rawValue)\(chosen ? "" : ", not selected")")
+        if chosen { Speech.speakMessage(String(localized: "selected", comment: "Spoken message")) }
+        return chosen
     }
 
     /// VO-Backslash: open or close the disclosure triangle (a row's, or the one in the item).
@@ -2062,6 +2068,8 @@ public final class ObjectNavigator {
             _ = AXUIElementPerformAction(e, kAXConfirmAction as CFString)
         } else if role == "AXRow", TurnOverObject.opens(e), e.set(kAXFocusedAttribute, kCFBooleanTrue) != .success {
             toggleDisclosure()   // a row in a tree has no press of its own: "cannot take the focus" was all it said
+        } else if role == "AXRow", e.set(kAXFocusedAttribute, kCFBooleanTrue) != .success, selectRow(e) {
+            // Nor has a plain row: the thing to do with it is to select it (24 Dec 2026).
         } else {
             moveFocusHere()
         }

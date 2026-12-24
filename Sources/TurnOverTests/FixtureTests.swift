@@ -614,6 +614,37 @@ func fixtureTests() {
         expect(ObjectNavigator.groupItems(AXReplay.root!).compactMap { AXReplay.id(of: $0) }, [6, 8, 7, 9, 4, 3, 10],
                "close, minimise, full screen, title, toolbar, sidebar, content")
     }
+    test("radio button: the chosen one is checked, not selected as well") {
+        AXReplay.load(AXFixture(app: "Accessibility Lab", bundle: "com.turnover.accessibility-lab", recorded: "", root: 0, application: nil, focus: 1, nodes: [
+            .init(id: 0, attrs: ["AXRole": .string("AXWindow"), "AXChildren": .elements([1, 2])]),
+            .init(id: 1, attrs: ["AXRole": .string("AXRadioButton"), "AXTitle": .string("Medium"), "AXParent": .element(0),
+                                 "AXValue": .number(1), "AXSelected": .bool(true)]),
+            .init(id: 2, attrs: ["AXRole": .string("AXRadioButton"), "AXSubrole": .string("AXTabButton"), "AXTitle": .string("General"),
+                                 "AXParent": .element(0), "AXValue": .number(1), "AXSelected": .bool(true)]),
+        ]))
+        defer { AXReplay.unload() }
+        let children = AXReplay.root!.elements(kAXChildrenAttribute)
+        let radio = ObjectFactory.make(children[0]).states
+        check(radio.contains(.checked) && !radio.contains(.selected), "checked, once: \(radio)")
+        check(ObjectFactory.make(children[1]).states.contains(.selected), "a tab is still selected")
+    }
+    test("navigation: VO-Return selects a row in its list and says so") {
+        let sink = Speech.sink
+        var words: [String] = []
+        Speech.sink = { words.append($0) }
+        AXReplay.load(AXFixture(app: "Accessibility Lab", bundle: "com.turnover.accessibility-lab", recorded: "", root: 0, application: nil, focus: 2, nodes: [
+            .init(id: 0, attrs: ["AXRole": .string("AXWindow"), "AXChildren": .elements([1])]),
+            .init(id: 1, attrs: ["AXRole": .string("AXTable"), "AXParent": .element(0), "AXWindow": .element(0), "AXChildren": .elements([2, 3]), "AXRows": .elements([2, 3])]),
+            .init(id: 2, attrs: ["AXRole": .string("AXRow"), "AXParent": .element(1), "AXWindow": .element(0), "AXTitle": .string("Ana")]),
+            .init(id: 3, attrs: ["AXRole": .string("AXRow"), "AXParent": .element(1), "AXWindow": .element(0), "AXTitle": .string("Ion")]),
+        ]))
+        defer { AXReplay.unload(); Speech.sink = sink }
+        let list = AXReplay.root!.elements(kAXChildrenAttribute)[0]
+        ObjectNavigator.shared.place(list.elements(kAXChildrenAttribute)[1])
+        ObjectNavigator.shared.selectItem()
+        expect(list.elements(kAXSelectedRowsAttribute).compactMap { AXReplay.id(of: $0) }, [3])
+        expect(words.last, "selected")
+    }
     test("navigation: a named group with one item is a stop, so that its name is heard") {
         let saved = config, sink = Speech.sink
         config.general.focusFollowsCursor = "off"
