@@ -45,7 +45,24 @@ open class TurnOverObject: ScriptableObject {
     private lazy var _role: Role = Role.from(axRole: axRole, subrole: axSubrole)
 
     /// A role's spoken name when the control supplies a better one (NVDA: roleText), or a plugin's.
-    open var roleText: String? { profileLabel?.1 }
+    open var roleText: String? { profileLabel?.1 ?? containerWords }
+    /// What a container is, where its role alone misleads (24 Dec 2026, macOS 27.2). SwiftUI's List is an AXOutline even
+    /// with nothing to open in it, and "tree view" was said for each one. Its lazy stacks and grids have a role of their
+    /// own, for which only the system's words ("list", "collection", Safari's "tab group") say what they are.
+    private lazy var containerWords: String? = {
+        if axRole == ObjectNavigator.lazyRole { return element.string(kAXRoleDescriptionAttribute) }
+        if role == .treeViewItem, !Self.isInTree(element) { return Role.listItem.displayString }
+        if role == .treeView {
+            let rows = element.attributeValuesResult(kAXRowsAttribute, index: 0, maxValues: 8).value as? [AXUIElement] ?? []
+            if !rows.isEmpty, !rows.contains(where: { Self.isInTree($0) }) { return Role.list.displayString }
+        }
+        return nil
+    }()
+    /// A row under another, or one that opens.
+    private static func isInTree(_ row: AXUIElement) -> Bool {
+        (row.int("AXDisclosureLevel") ?? 0) > 0 || row.attr("AXDisclosing") as? Bool == true
+            || row.attributeSettableResult("AXDisclosing").value == true
+    }
     /// A plugin profile's name and role for this element, if one applies (PLUGIN-GUIDE.md).
     public private(set) lazy var profileLabel: (String?, String?)? = ProfileStore.shared.label(for: element, pid: pid)
 

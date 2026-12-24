@@ -57,7 +57,7 @@ nonisolated package enum PointerReader {
     /// Containers with nothing to say of their state when the app calls them disabled.
     private static let neverUnavailable: Set<String> = ["AXList", "AXGroup", "AXScrollArea", "AXSplitGroup", "AXStaticText", "AXImage",
         "AXToolbar", "AXTable", "AXOutline", "AXWindow", "AXWebArea", "AXLayoutArea", "AXLayoutItem", "AXUnknown", "AXCell", "AXRow", "AXTabGroup"]
-    private static let groupRoles: Set<String> = ["AXToolbar", "AXBrowser", "AXTabGroup", "AXRadioGroup", "AXGrid"]
+    private static let groupRoles: Set<String> = ["AXToolbar", "AXBrowser", "AXTabGroup", "AXRadioGroup", "AXGrid", ObjectNavigator.lazyRole]
     private static let longestValue = 300
     /// How long one accessibility question may take before the app is given up on.
     static let messagingTimeout: Float = 0.3

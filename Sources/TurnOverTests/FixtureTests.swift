@@ -488,6 +488,71 @@ func fixtureTests() {
         check(AppReadingOrder.goesAgainstScreen([at(711, 1308, 58, 16), at(625, 1308, 78, 16)]), "right before left")
         check(AppReadingOrder.goesAgainstScreen([at(0, 100, 50, 20), at(0, 0, 50, 20)]), "below before above")
     }
+    // Accessibility Lab, macOS 27.2 (24 Dec 2026): the owner's trial, page "Scroll views, lists and groups".
+    test("navigation: a scroll area is a stop, one around a list is not, and a lazy list is read") {
+        let saved = config, sink = Speech.sink
+        config.general.focusFollowsCursor = "off"
+        config.general.navigateByGroups = true
+        var words: [String] = []
+        Speech.sink = { words.append($0) }
+        func node(_ id: Int, _ role: String, in parent: Int, _ y: Double, children: [Int] = [], value: String? = nil, more: [String: AXFixture.Value] = [:],
+                  actions: [String] = []) -> AXFixture.Node {
+            var a: [String: AXFixture.Value] = ["AXRole": .string(role), "AXParent": .element(parent), "AXWindow": .element(0),
+                                                "AXPosition": .point(10, y), "AXSize": .size(200, 16)]
+            if !children.isEmpty { a["AXChildren"] = .elements(children) }
+            if let value { a["AXValue"] = .string(value) }
+            return .init(id: id, attrs: a.merging(more) { $1 }, actions: actions)
+        }
+        let flat: [String: AXFixture.Value] = ["AXSubrole": .string("AXOutlineRow"), "AXDisclosureLevel": .number(0), "AXDisclosing": .bool(false),
+                                                "AXReplayReadOnlyAttributes": .strings(["AXDisclosing"])]
+        var fixture = AXFixture(app: "Accessibility Lab", bundle: "com.turnover.accessibility-lab", recorded: "", root: 0, application: nil, focus: 1, nodes: [])
+        fixture.nodes = [
+            .init(id: 0, attrs: ["AXRole": .string("AXWindow"), "AXChildren": .elements([1, 2, 5, 9, 13]), "AXPosition": .point(0, 0), "AXSize": .size(600, 400)]),
+            node(1, "AXStaticText", in: 0, 10, value: "Before"),
+            node(2, "AXScrollArea", in: 0, 40, children: [3, 4, 16]),
+            node(3, "AXStaticText", in: 2, 40, value: "Scroll one"), node(4, "AXStaticText", in: 2, 60, value: "Scroll two"),
+            node(5, "AXScrollArea", in: 0, 90, children: [6, 17]),
+            node(6, "AXOutline", in: 5, 90, children: [7, 8], more: ["AXRows": .elements([7, 8])]),
+            node(7, "AXRow", in: 6, 90, value: "Row one", more: flat), node(8, "AXRow", in: 6, 110, value: "Row two", more: flat),
+            node(9, "AXScrollArea", in: 0, 140, children: [10, 18]),
+            node(10, "AXOpaqueProviderGroup", in: 9, 140, children: [11, 12],
+                 more: ["AXSubrole": .string("AXOpaqueProviderList"), "AXRoleDescription": .string("list"),
+                        "AXPosition": .point(10, 0), "AXSize": .size(200, 900)]),   // all of it, scrolled away or not
+            node(11, "AXStaticText", in: 10, 140, value: "Lazy 1", actions: ["AXScrollToVisible"]),
+            node(12, "AXStaticText", in: 10, 160, value: "Lazy 2", actions: ["AXScrollToVisible"]),
+            node(13, "AXGroup", in: 0, 200, children: [14, 15]),
+            node(14, "AXStaticText", in: 13, 200, value: "Box one"), node(15, "AXStaticText", in: 13, 220, value: "Box two"),
+            node(16, "AXScrollBar", in: 2, 40), node(17, "AXScrollBar", in: 5, 90), node(18, "AXScrollBar", in: 9, 140),
+        ]
+        AXReplay.load(fixture); ObjectNavigator.forgetGroupItems()
+        defer {
+            AXReplay.unload(); ObjectNavigator.forgetGroupItems()
+            config = saved; Speech.sink = sink
+        }
+        func ids(_ items: [AXUIElement]) -> [Int] { items.compactMap { AXReplay.id(of: $0) } }
+        expect(ids(ObjectNavigator.groupItems(AXReplay.root!)), [1, 2, 6, 10, 14, 15], "the scroll area, the lists themselves, and into the nameless group")
+        expect(ids(ObjectNavigator.itemsToRead(AXReplay.root!)), [1, 3, 4, 6, 10, 14, 15], "reading the window reads what is in the scroll area")
+        let navigator = ObjectNavigator.shared
+        navigator.focusMoved(to: AXReplay.focus!, pid: AXReplay.focus!.pid)
+        navigator.groupStep(forward: true)
+        check(words.last?.contains("2 items") == true, "the scroll area says what it holds: \(words.last ?? "")")
+        navigator.interact()
+        expect(navigator.reviewElement.flatMap { AXReplay.id(of: $0) }, 3)
+        navigator.stopInteracting()
+        expect(navigator.reviewElement.flatMap { AXReplay.id(of: $0) }, 2, "and out to it again")
+        navigator.groupStep(forward: true)
+        check(words.last?.contains("tree") == false && words.last?.contains("list") == true, "a flat list is no tree: \(words.last ?? "")")
+        navigator.groupStep(forward: true)
+        check(words.last?.hasPrefix("list, 2 items") == true, "a lazy list is said: \(words.last ?? "")")
+        navigator.interact()
+        navigator.groupStep(forward: true)
+        expect(navigator.reviewElement.flatMap { AXReplay.id(of: $0) }, 12)
+        check(AXReplay.actions.contains { $0.id == 12 && $0.action == "AXScrollToVisible" }, "shown, so that the next items come")
+        // A row under another makes it a tree.
+        fixture.nodes[8].attrs["AXDisclosureLevel"] = .number(1)
+        AXReplay.load(fixture); ObjectNavigator.forgetGroupItems()
+        expect(ObjectFactory.make(AXReplay.element(6)).roleText, nil, "a real tree keeps its role")
+    }
     // System Settings' panes, macOS 27 (29 Oct 2026): 40 of a window's 169 elements, the focused button among them, give
     // no AXWindow, only a parent. Review took its bounds from AXWindow alone and said "nothing to review" at every step.
     test("navigation: an item that doesn't name its window is reviewed in the window its parents lead to") {

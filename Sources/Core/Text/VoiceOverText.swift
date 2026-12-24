@@ -129,7 +129,7 @@ extension ObjectNavigator {
                 return
             }
         }
-        let parts = Self.groupItems(cur).prefix(120).map { Self.words($0) }.filter { !$0.isEmpty }
+        let parts = Self.itemsToRead(cur).prefix(120).map { Self.words($0) }.filter { !$0.isEmpty }
         Speech.speakText((parts.isEmpty ? [Self.words(cur)] : parts).joined(separator: ". "))
     }
 }

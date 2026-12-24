@@ -751,7 +751,10 @@ public final class ObjectNavigator {
     // MARK: VoiceOver's way: groups (the Mac style)
 
     /// Containers VoiceOver treats as groups to go into: they are one item where they sit.
-    static let groupRoles: Set<String> = ["AXToolbar", "AXList", "AXTable", "AXOutline", "AXBrowser", "AXTabGroup", "AXRadioGroup", "AXWebArea", "AXGrid"]
+    static let groupRoles: Set<String> = ["AXToolbar", "AXList", "AXTable", "AXOutline", "AXBrowser", "AXTabGroup", "AXRadioGroup", "AXWebArea", "AXGrid",
+                                          lazyRole]
+    /// SwiftUI's LazyVStack, LazyVGrid and their like: a list or grid that holds only the items near the part on screen.
+    nonisolated static let lazyRole = "AXOpaqueProviderGroup"
 
     /// A group: one of those, or a named container holding two or more items. An unnamed container is only layout:
     /// its items sit at the level above (so a window is not a nest of empty groups to dig through).
@@ -765,8 +768,19 @@ public final class ObjectNavigator {
         if AXUIElementGetAttributeValueCount(e, kAXChildrenAttribute as CFString, &count) == .success,
            (1...6).contains(count), areSegments(e.elements(kAXChildrenAttribute)) { return false }
         if groupRoles.contains(role) { return true }
+        if role == "AXScrollArea", isOwnStop(scrollArea: e) { return true }
         let named = !(e.string(kAXTitleAttribute) ?? "").isEmpty || !(e.string(kAXDescriptionAttribute) ?? "").isEmpty
         return named && e.elements(kAXChildrenAttribute).count >= 2
+    }
+
+    /// VoiceOver stops on a scroll area, named or not, and goes in only when asked (the owner's trial in Accessibility Lab,
+    /// 24 Dec 2026). One that only wraps a list, a page or a text is not a stop of its own: that thing is.
+    private static func isOwnStop(scrollArea e: AXUIElement) -> Bool {
+        let children = e.elements(kAXChildrenAttribute)
+        if children.count > 5 { return true }   // more than its bars and one thing: no need to ask each what it is
+        let inside = children.map(\.role).filter { !skippedRoles.contains($0) }
+        guard inside.count == 1 else { return !inside.isEmpty }
+        return !groupRoles.contains(inside[0]) && !["AXTextArea", "AXTextField", "AXScrollArea"].contains(inside[0])
     }
 
     private static func areSegments(_ children: [AXUIElement]) -> Bool {
@@ -826,6 +840,9 @@ public final class ObjectNavigator {
         // A web page has the page's order, and thousands of elements to ask.
         let asksOrder = container.attr("AXDOMClassList") == nil
         var requests: [(starts: [Int], end: Int)] = []
+        // What a scroll area walked through holds: it is where the part of it in view is, not where all of it would be
+        // (a lazy stack's list came before the text above it, Accessibility Lab, 24 Dec 2026).
+        var scrolled: [(items: Range<Int>, area: AXUIElement)] = []
         func collect(_ e: AXUIElement, _ depth: Int, _ column: CGRect?) {
             var children = e.elements(kAXChildrenAttribute)
             var request: Int?
@@ -853,7 +870,9 @@ public final class ObjectNavigator {
                 if isGroup(c) { out.append(c); columnOf.append(column); continue }
                 if !descends(c) || c.elements(kAXChildrenAttribute).isEmpty { if isItem(c) { out.append(c); columnOf.append(column) }; continue }
                 if isItem(c), !layoutRoles.contains(role) { out.append(c); columnOf.append(column); continue }
+                let start = out.count
                 collect(c, depth + 1, column ?? (layoutRoles.contains(role) ? isColumn(c) : nil))
+                if role == "AXScrollArea", start < out.count { scrolled.append((start..<out.count, c)) }
             }
         }
         collect(container, 0, nil)
@@ -871,6 +890,13 @@ public final class ObjectNavigator {
             guard let w = win else { frames.append(f); continue }
             let c = f.intersection(w)
             frames.append(c.isNull || c.isEmpty ? f : c)
+        }
+        for (items, area) in scrolled {
+            guard let view = TurnOverObject.frame(area) else { continue }
+            for i in items {
+                guard let c = frames[i]?.intersection(view), !c.isNull, !c.isEmpty else { continue }
+                frames[i] = c
+            }
         }
         if stop() { return out }
         // What isn't in a column but sits within one (the window's buttons over WhatsApp's sidebar, its Edit button
@@ -958,7 +984,32 @@ public final class ObjectNavigator {
         else if let i = indexIn(items, of: cur) { j = i + (forward ? 1 : -1) }
         else { j = forward ? 0 : items.count - 1 }
         guard items.indices.contains(j) else { Tones.edge(); Log.io("review: edge of the group"); return }
+        if items[j].role == Self.lazyRole { Self.fill(items[j], from: [j + 1, j - 1].filter(items.indices.contains).map { items[$0] }) }
         land(on: items[j])
+        if container.role == Self.lazyRole { Self.show(items[j]) }
+    }
+
+    /// A lazy list has its next items only once this one is on screen (they came within 10 ms, macOS 27.2, 24 Dec 2026).
+    private static func show(_ e: AXUIElement) {
+        guard AXUIElementPerformAction(e, "AXScrollToVisible" as CFString) == .success else { return }
+        groupCache = nil
+    }
+
+    /// A lazy list or grid out of sight holds nothing and cannot be scrolled to: an item beside it can.
+    private static func fill(_ lazyList: AXUIElement, from neighbours: [AXUIElement]) {
+        for e in neighbours where lazyList.elements(kAXChildrenAttribute).isEmpty {
+            guard AXUIElementPerformAction(e, "AXScrollToVisible" as CFString) == .success else { continue }
+            _ = Poll.pumping(every: 0.01, limit: 0.1) { !lazyList.elements(kAXChildrenAttribute).isEmpty }
+        }
+    }
+
+    /// The items of a container for reading it all: a scroll area is a stop for the cursor, but what is in it is read.
+    package static func itemsToRead(_ container: AXUIElement) -> [AXUIElement] {
+        groupItems(container).flatMap { e -> [AXUIElement] in
+            guard e.role == "AXScrollArea" else { return [e] }
+            let inside = walkGroupItems(e)
+            return inside.isEmpty ? [e] : inside
+        }
     }
 
     /// VO Shift Down: into a group, on its first item.
@@ -1718,7 +1769,7 @@ public final class ObjectNavigator {
     /// VO-Shift-W: everything in the window, read through without moving.
     public func readWindow() {
         guard let w = resolve({ window(of: $0) }, otherwise: {})?.1 else { return }
-        let parts = Self.groupItems(w).prefix(80).map { Self.words($0) }.filter { !$0.isEmpty }
+        let parts = Self.itemsToRead(w).prefix(80).map { Self.words($0) }.filter { !$0.isEmpty }
         Speech.speakText(([w.string(kAXTitleAttribute) ?? ""] + parts).filter { !$0.isEmpty }.joined(separator: ". "))
     }
 
