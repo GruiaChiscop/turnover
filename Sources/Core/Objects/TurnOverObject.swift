@@ -52,7 +52,8 @@ open class TurnOverObject: ScriptableObject {
     private lazy var containerWords: String? = {
         // VoiceOver says "grid", where the system's words are "collection" (the owner's trial, 24 Dec 2026).
         if axSubrole == "AXOpaqueProviderGrid" { return Role.grid.displayString }
-        if axRole == ObjectNavigator.lazyRole { return element.string(kAXRoleDescriptionAttribute) }
+        // AppKit's collection view is a list by its role, a "collection" by the system's words.
+        if axRole == ObjectNavigator.lazyRole || axSubrole == "AXCollectionList" { return element.string(kAXRoleDescriptionAttribute) }
         if role == .treeViewItem, !isInTree { return Role.listItem.displayString }
         if role == .treeView {
             if Self.isFlat(element) { return Role.list.displayString }

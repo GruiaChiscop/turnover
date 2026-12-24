@@ -1047,6 +1047,16 @@ public final class ObjectNavigator {
         e.role == "AXList" && e.string(kAXSubroleAttribute) == "AXSectionList"
     }
 
+    /// The one nameless section of a collection view: not a list of its own to go into and out of, only what AppKit puts
+    /// between the collection and its items (the owner's trial, 24 Dec 2026).
+    private static func onlySection(of e: AXUIElement) -> AXUIElement? {
+        guard e.role == "AXList", e.string(kAXSubroleAttribute) == "AXCollectionList" else { return nil }
+        let inside = e.elements(kAXChildrenAttribute)
+        guard inside.count == 1, isCollectionSection(inside[0]) else { return nil }
+        let name = (inside[0].string(kAXTitleAttribute) ?? "") + (inside[0].string(kAXDescriptionAttribute) ?? "")
+        return name.isEmpty ? inside[0] : nil
+    }
+
     /// The item after or before the one that holds `e` in a collection view.
     private static func neighbour(of e: AXUIElement, in section: AXUIElement, forward: Bool) -> AXUIElement? {
         var item = e; var hops = 0
@@ -1122,7 +1132,7 @@ public final class ObjectNavigator {
             return
         }
         guard Self.isGroup(cur) || cur.role == "AXWindow" else { firstChild(); return }
-        let items = Self.groupItems(cur)
+        let items = Self.groupItems(Self.onlySection(of: cur) ?? cur)
         guard let first = items.first else { Tones.edge(); Speech.speakMessage(String(localized: "no items inside", comment: "Spoken message")); return }
         if !VoiceOverSounds.play("DrillIn.aiff") { Tones.beep(660, 30, exempt: true) }
         land(on: first)
@@ -1136,6 +1146,8 @@ public final class ObjectNavigator {
         // own items (the toolbar, the sidebar, the document) instead of staying in the text (Word, 17 Oct 2026).
         if container.role == "AXWindow" { current = container; currentPid = container.pid; VoiceOverSounds.play("DrillOut.aiff"); Speech.speakMessage(String(localized: "top level", comment: "Spoken message")); return }
         if !VoiceOverSounds.play("DrillOut.aiff") { Tones.beep(440, 30, exempt: true) }
+        if Self.isCollectionSection(container), let collection = container.element(kAXParentAttribute),
+           Self.onlySection(of: collection)?.isSame(container) == true { land(on: collection); return }
         land(on: container)
     }
 

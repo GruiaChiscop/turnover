@@ -584,6 +584,59 @@ func fixtureTests() {
         AXReplay.load(fixture)
         expect(ObjectFactory.make(AXReplay.element(10)).roleText, "grid", "VoiceOver's word")
     }
+    test("navigation: a collection view is gone into and out of once, unless its sections tell something") {
+        let saved = config, sink = Speech.sink
+        config.general.focusFollowsCursor = "off"
+        config.general.navigateByGroups = true
+        Speech.sink = { _ in }
+        func node(_ id: Int, _ role: String, in parent: Int, _ y: Double, subrole: String? = nil, children: [Int] = [], value: String? = nil) -> AXFixture.Node {
+            var a: [String: AXFixture.Value] = ["AXRole": .string(role), "AXParent": .element(parent), "AXWindow": .element(0),
+                                                "AXPosition": .point(10, y), "AXSize": .size(200, 16)]
+            if let subrole { a["AXSubrole"] = .string(subrole) }
+            if !children.isEmpty { a["AXChildren"] = .elements(children) }
+            if let value { a["AXValue"] = .string(value) }
+            return .init(id: id, attrs: a)
+        }
+        var fixture = AXFixture(app: "Accessibility Lab", bundle: "com.turnover.accessibility-lab", recorded: "", root: 0, application: nil, focus: 1, nodes: [])
+        fixture.nodes = [
+            .init(id: 0, attrs: ["AXRole": .string("AXWindow"), "AXChildren": .elements([1, 2]), "AXPosition": .point(0, 0), "AXSize": .size(600, 400)]),
+            node(1, "AXStaticText", in: 0, 10, value: "Before"),
+            node(2, "AXList", in: 0, 40, subrole: "AXCollectionList", children: [3]),
+            node(3, "AXList", in: 2, 40, subrole: "AXSectionList", children: [4, 5]),
+            node(4, "AXStaticText", in: 3, 40, value: "Tile 1"), node(5, "AXStaticText", in: 3, 60, value: "Tile 2"),
+        ]
+        fixture.nodes[2].attrs["AXRoleDescription"] = .string("collection")
+        let navigator = ObjectNavigator.shared
+        func start() {
+            AXReplay.load(fixture); ObjectNavigator.forgetGroupItems()
+            navigator.focusMoved(to: AXReplay.focus!, pid: AXReplay.focus!.pid)
+            navigator.groupStep(forward: true)
+            navigator.interact()
+        }
+        func at() -> Int? { navigator.reviewElement.flatMap { AXReplay.id(of: $0) } }
+        defer {
+            AXReplay.unload(); ObjectNavigator.forgetGroupItems()
+            config = saved; Speech.sink = sink
+        }
+        start()
+        expect(at(), 4, "straight to the first item")
+        navigator.groupStep(forward: true)
+        expect(at(), 5)
+        navigator.stopInteracting()
+        expect(at(), 2, "and straight out to the collection")
+        expect(ObjectFactory.make(AXReplay.element(2)).roleText, "collection")
+        fixture.nodes[3].attrs["AXDescription"] = .string("Favourites")
+        start()
+        expect(at(), 3, "a named section is a stop")
+        fixture.nodes[3].attrs["AXDescription"] = nil
+        fixture.nodes[2].attrs["AXChildren"] = .elements([3, 6])
+        fixture.nodes += [node(6, "AXList", in: 2, 80, subrole: "AXSectionList", children: [7]), node(7, "AXStaticText", in: 6, 80, value: "Tile 3")]
+        start()
+        expect(at(), 3, "and so is each of several")
+        navigator.interact()
+        navigator.stopInteracting()
+        expect(at(), 3, "one step out at a time")
+    }
     test("lists: a row's place is said in a list TurnOver holds, unless Position is off") {
         let saved = config, sink = Speech.sink
         var words: [String] = []
