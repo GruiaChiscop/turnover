@@ -123,6 +123,8 @@ public final class BrowseModeDocument: ScriptableObject {
     /// When the reading position last moved: a keyboard focus that moved since (Tab onto a control the buffer does
     /// not hold yet) is what Enter and Space mean.
     var positionMovedAt = Date.distantPast
+    /// The control TurnOver is putting the keyboard on in order to press it, with the keys that had arrived by then.
+    package var pendingPress: (element: AXUIElement, activation: Int, keys: Int)?
     /// 25 Nov 2026: the item VO-Right or VO-Left last read alone, while the position has not moved since. VO-Space does not
     /// press a control elsewhere on the line for text that was heard alone ("You can permanently" beside "Delete account").
     public internal(set) var itemHeardAlone: (start: Int, end: Int, isLink: Bool)?

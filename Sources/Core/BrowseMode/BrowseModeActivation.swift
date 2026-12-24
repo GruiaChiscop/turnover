@@ -634,7 +634,9 @@ extension BrowseModeDocument {
                     let keysBefore = ScriptHandler.keysArrivedCount
                     let focusBefore = API.focusObject?.element
                     guard valid() else { return false }
+                    pendingPress = (x, activation, keysBefore)
                     Self.confirmFocus(x, deadline: deadline ?? Date().addingTimeInterval(0.2)) { [weak self] confirmed in
+                        if self?.pendingPress?.activation == activation { self?.pendingPress = nil }
                         guard let self, Self.watching(activation), API.focusTreeInterceptor === self else {
                             Self.endWatch(activation); completion(false); return
                         }

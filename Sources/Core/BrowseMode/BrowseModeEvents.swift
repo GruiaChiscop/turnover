@@ -16,7 +16,19 @@ import TurnOverAX
 
 // Browse mode: events for objects inside the document (NVDA: tree interceptor event handling).
 extension BrowseModeDocument {
+    /// The page put the focus elsewhere in answer to TurnOver's own request for it, with no key from the person since.
+    /// 24 Dec 2026: Enter on the Claude app's "Run in terminal" put it on the "Copy" button under the message; the
+    /// reading position went along, which was then taken for the person moving on, and nothing was pressed (4 times).
+    private func isStrayPressFocus(_ event: Event) -> Bool {
+        guard event.kind == .gainFocus || event.kind == .focusEntered, let press = pendingPress else { return false }
+        return ScriptHandler.keysArrivedCount == press.keys && !event.obj.element.isSame(press.element)
+    }
+
     public func handleEvent(_ event: Event, next: () -> Void) {
+        if isStrayPressFocus(event) {
+            Log.io("browse mode: focus on \(event.obj.axRole) while a press waits for its control; not followed")
+            return
+        }
         var reportFocus = event.kind == .gainFocus
         ModeAnnouncement.begin()
         defer {

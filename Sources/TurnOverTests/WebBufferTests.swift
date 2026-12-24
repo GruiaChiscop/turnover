@@ -1506,6 +1506,34 @@ func webBufferTests() {
         }
     }
 
+    // 24 Dec 2026: Enter on the Claude app's "Run in terminal" moved the reading to "Copy" and pressed nothing.
+    test("activation: a focus the page moves while a press waits for its button does not take the reading along") {
+        let nodes: [AXFixture.Node] = [
+            .init(id: 1, attrs: ["AXRole": .string("AXApplication"), "AXTitle": .string("Public sample"), "AXChildren": .elements([0])]),
+            .init(id: 0, attrs: ["AXRole": .string("AXWebArea"), "AXURL": .url("https://example.com/run"), "AXParent": .element(1), "AXChildren": .elements([2, 3])]),
+            .init(id: 2, attrs: ["AXRole": .string("AXButton"), "AXTitle": .string("Run in terminal"), "AXParent": .element(0)]),
+            .init(id: 3, attrs: ["AXRole": .string("AXButton"), "AXTitle": .string("Copy"), "AXParent": .element(0)]),
+        ]
+        withFixturePage(AXFixture(app: "Public sample", bundle: "test.run", recorded: "", root: 0, application: 1, focus: 0, nodes: nodes)) { buffer, page, _ in
+            let run = buffer.offset(of: AXReplay.element(2)) ?? -1, copy = buffer.offset(of: AXReplay.element(3)) ?? -1
+            let focus = Event(.gainFocus, ObjectFactory.make(AXReplay.element(3)))
+            var said = 0
+            page.position = run
+            page.pendingPress = (AXReplay.element(2), 1, ScriptHandler.keysArrivedCount)
+            page.handleEvent(focus) { said += 1 }
+            expect(page.position, run, "the reading stays on the button being pressed")
+            expect(said, 0, "the other button is not said")
+            // A key of the person's own (Tab): the focus is followed as always.
+            page.pendingPress = (AXReplay.element(2), 1, ScriptHandler.keysArrivedCount - 1)
+            page.handleEvent(focus) { said += 1 }
+            expect(page.position, copy, "after a key the reading follows")
+            page.position = run
+            page.pendingPress = nil
+            page.handleEvent(focus) { said += 1 }
+            expect(page.position, copy, "with no press waiting the reading follows")
+        }
+    }
+
     // 15 Dec 2026: the button that opens Chromium's calendar was not on the page, and the calendar opened as "table, empty".
     test("calendar: its button is a line after the date, B finds it; the table is never empty and today is said") {
         let nodes: [AXFixture.Node] = [
