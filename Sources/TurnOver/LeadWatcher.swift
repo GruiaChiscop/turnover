@@ -15,7 +15,6 @@ import Carbon.HIToolbox   // IsSecureEventInputEnabled
 import TurnOverCore
 
 final class LeadWatcher {
-    var onAppActivation: ((pid_t) -> Void)?
     private var token: NSObjectProtocol?
     private var gameTerminationToken: NSObjectProtocol?
     private var pins: [String: Bool] = [:]
@@ -44,7 +43,6 @@ final class LeadWatcher {
                 MenuAnywhere.shared.frontAppChanged(to: app.processIdentifier)
                 self?.settleRetried = false   // a new switch: a failed hand-over may be tried once more again
                 self?.appActivated(app, activationNotice: true)
-                self?.onAppActivation?(app.processIdentifier)
             }
         }
         gameTerminationToken = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main) { [weak self] n in
@@ -61,9 +59,6 @@ final class LeadWatcher {
             if let front = NSWorkspace.shared.frontmostApplication { self?.appActivated(front) }
         }
         Log.info("lead watcher: TurnOver leads in \(config.applications.leadBundles.joined(separator: ", "))\(config.applications.leadEverywhereElse ? " (and everywhere else)" : "")")
-        if steamConfirmedLocally {
-            Log.info("coexist: Steam Activity trial ready: \(canUseSteamActivity)")
-        }
         watchSleepAndLock()
     }
 
@@ -704,27 +699,10 @@ final class LeadWatcher {
         app.bundleIdentifier ?? Games.leadKey(for: app) ?? ""
     }
 
-    private var lastSteamActivity: Bool?
-    private var steamConfirmedLocally: Bool { UserDefaults.standard.bool(forKey: "steamNavigationActivityTrial") }
-    private var usesVoiceOverSpeech: Bool { Speech.usesVoiceOverVoice }
-    private var canUseSteamActivity: Bool {
-        usesVoiceOverSpeech && VoiceOverSettings.appleScriptEnabled() != false
-            && VoiceOverSettings.steamNavigationActivity(confirmedLocally: steamConfirmedLocally)
-    }
-
     private func coexistToggle(for bundle: String, turnOverLeads: Bool) -> Bool? {
         guard Coexist.on else { return nil }
-        var steamActivity = false
-        if turnOverLeads, bundle == Games.steamBundle || bundle == Games.steamHelperBundle {
-            steamActivity = canUseSteamActivity
-            if lastSteamActivity != steamActivity {
-                Log.info("coexist: Steam navigation Activity " + (steamActivity ? "active" : "unavailable"))
-                lastSteamActivity = steamActivity
-            }
-        }
         return LeadPolicy.coexistToggle(bundle: bundle, turnOverLeads: turnOverLeads,
-            voiceOverEnabled: NSWorkspace.shared.isVoiceOverEnabled, offForApp: gameAtToggle != nil,
-            steamActivity: steamActivity, usesVoiceOverSpeech: usesVoiceOverSpeech)
+            voiceOverEnabled: NSWorkspace.shared.isVoiceOverEnabled, offForApp: gameAtToggle != nil)
     }
 
     private func putBackAfterVoiceOverQuit(from app: NSRunningApplication, bundle: String) -> Bool {
@@ -1186,20 +1164,14 @@ final class LeadWatcher {
         let front = app.map(Self.readerBundle) ?? ""
         let reader: ModeSpeechPolicy.Reader = !systemOwnsForeground(app) && shouldLead(front) ? .turnOver : .voiceOver
         let voiceOverRunning = HandOver.voiceOverRunning
-        let confirmation: Bool?
-        if usesVoiceOverSpeech {
-            confirmation = VoiceOverTap.unmutedForRemoval ? false : nil
-        } else {
-            confirmation = voiceOverRunning ? VoiceOverTap.announcementConfirmation : false
-        }
+        let confirmation = voiceOverRunning ? VoiceOverTap.announcementConfirmation : false
         guard ModeSpeechPolicy.canAnnounce(reader: reader, generation: generation,
                                           currentGeneration: choiceGeneration,
                                           coexisting: Coexist.on, turnOverActive: Core.active,
                                           voiceOverEnabled: NSWorkspace.shared.isVoiceOverEnabled,
                                           voiceOverSilent: confirmation == true,
                                           voiceOverRunning: voiceOverRunning,
-                                          voiceOverMuteKnown: confirmation != nil,
-                                          turnOverNativeReady: usesVoiceOverSpeech ? Speech.voiceOverReady : nil)
+                                          voiceOverMuteKnown: confirmation != nil)
         else { return nil }
         return reader
     }

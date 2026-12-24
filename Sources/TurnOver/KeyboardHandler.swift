@@ -81,9 +81,6 @@ nonisolated final class KeyboardHandler: @unchecked Sendable {
     private var quarantined = Set<Int64>()
     private var windowsPresses = WindowsKeyPress()
     private var nativeToggle = VoiceOverKeyPolicy.NativeToggle()
-    // Main publishes only the confirmed VoiceOver speech session. Key pairing belongs to the tap thread.
-    let voiceControls = Locked<(app: pid_t, generation: UInt64)?>(nil)
-    private var speechControls = VoiceOverKeyPolicy.SpeechControls()
     /// The echo guard, then the stale release (KeyDownGate, 18 Nov 2026).
     private var keyDownGate = KeyDownGate()
     private var controlAlone = false
@@ -149,12 +146,6 @@ nonisolated final class KeyboardHandler: @unchecked Sendable {
         }
         KeyboardGesture.typedPoster = { g in KeyboardHandler.postTyped(g) }
         KeyboardGesture.chordPoster = { codes in KeyboardHandler.postChord(codes) }
-        SynthRing.voiceOverControls = { [weak self] command in
-            if let command {
-                return self?.sendVoiceOverCommand(command, onFailure: SynthRing.announceVoiceOverControls) ?? false
-            }
-            return Coexist.on && HandOver.voiceOverReading
-        }
         KeyboardGesture.turnOverHeld = {
             let settings = KeySettings.current
             if KeyboardHandler.capsHeld.value.modifierHeld(settings: settings) { return true }
@@ -188,27 +179,6 @@ nonisolated final class KeyboardHandler: @unchecked Sendable {
     private func isRequested(_ generation: UInt64) -> Bool {
         lifecycle.lock.lock(); defer { lifecycle.lock.unlock() }
         return lifecycle.unsafeValue.session.isRequested(generation)
-    }
-
-    /// Once VoiceOver owns the settings, a shortcut failure should go to the caller
-    /// for feedback rather than falling through and changing TurnOver's synthesizer.
-    @MainActor func sendVoiceOverCommand(_ command: String, requestCurrent: @escaping @Sendable () -> Bool = { true },
-                                             onSuccess: @escaping @MainActor () -> Void = {}, onFailure: @escaping @MainActor () -> Void) -> Bool {
-        guard config.speech.useVoiceOver, Coexist.on, NSWorkspace.shared.isVoiceOverEnabled else { return false }
-        let voices = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.VoiceOver")
-        guard !voices.isEmpty else { return false }
-        guard voices.count == 1, let voice = voices.first?.processIdentifier else { onFailure(); return true }
-        let generation = lifecycle.lock.withLock { lifecycle.unsafeValue.session.requested }
-        guard let generation,
-              let app = NSWorkspace.shared.frontmostApplication?.processIdentifier else { onFailure(); return true }
-        WindowsKeyLayer.sendVoiceOverCommand(command, voice: voice, whileCurrent: { [weak self] in
-            requestCurrent() && self?.isReady(generation) == true && !Self.bypass && KeySettings.current.useVoiceOverSpeech
-                && NSWorkspace.shared.frontmostApplication?.processIdentifier == app
-                && NSWorkspace.shared.isVoiceOverEnabled
-                && NSRunningApplication(processIdentifier: voice)?.bundleIdentifier == "com.apple.VoiceOver"
-                && !IsSecureEventInputEnabled() && InputManager.directPid == nil
-        }, onSuccess: onSuccess, onFailure: onFailure)
-        return true
     }
 
     private func report(_ generation: UInt64, ready: Bool) {
@@ -269,7 +239,7 @@ nonisolated final class KeyboardHandler: @unchecked Sendable {
         layer = mine
         // Nothing carried over from the tap before (a restart after the watchdog): a code still in `quarantined`
         // would swallow the next real key-up, and the app would see a key held down (a code review, 14 Oct 2026).
-        quarantined.removeAll(); windowsPresses = WindowsKeyPress(); nativeToggle = .init(); speechControls = .init()
+        quarantined.removeAll(); windowsPresses = WindowsKeyPress(); nativeToggle = .init()
         capsDown = false; capsPress = CapsPressState(); capsTaps = CapsTapPair()
         // A remapped prompt key may owe a release even when the tap restarts.
         KeypadApplicationDelivery.settlePromptKeys()
@@ -454,7 +424,7 @@ nonisolated final class KeyboardHandler: @unchecked Sendable {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             retireSleepingInsert()
             keypadRouter.reset()
-            windowsPresses = WindowsKeyPress(); nativeToggle = .init(); speechControls = .init()
+            windowsPresses = WindowsKeyPress(); nativeToggle = .init()
             Log.warning("keyboard: tap disabled (\(type.rawValue)), re-enabling")
             HandOver.personToggle.listening(true)   // keys while it was off were not heard: listening starts afresh
             arrowDownWhileOff.clear()   // a key-up may have been lost while the tap was off (15 Nov 2026)
@@ -497,27 +467,6 @@ nonisolated final class KeyboardHandler: @unchecked Sendable {
             // A modifier pressed with it isn't a modifier pressed alone: no Dock or menu when it is let go.
             controlAlone = false; loneShift.cancel(); loneOption.cancel(); loneCommand.cancel()
             return Unmanaged.passUnretained(event)
-        }
-        // Let VoiceOver see its own speech chords before Windows remapping, Caps Lock handling or
-        // Quick Nav redirects the rotor arrows to the app. Its settings remain VoiceOver's to announce.
-        if type == .keyDown || type == .keyUp {
-            let canPassNative = {
-                KeySettings.current.useVoiceOverSpeech
-                    && !self.readerModifierDown && !InputManager.turnOverKeyLocked && !InputManager.isInputHelpActive
-                    && !InputManager.isCapturing && !TurnOverMenu.anyOpen.value && !InputManager.passNextKey
-                    && InputManager.directPid == nil && Self.redirectPid == nil && !IsSecureEventInputEnabled()
-            }
-            let enabled = voiceControls.value.map {
-                $0.generation == generation && $0.app == Self.frontPid && canPassNative()
-            } ?? false
-            if speechControls.passes(type, code: code, flags: sourceFlags, isRepeat: isRepeat,
-                                    enabled: enabled,
-                                    nativeArrowsDuringSetup: Coexist.on && canPassNative() && HandOver.voiceOverReading,
-                                    now: ProcessInfo.processInfo.systemUptime) {
-                cancelLoneModifiers()
-                if type == .keyDown, !isRepeat { quarantined.remove(code) }
-                return Unmanaged.passUnretained(event)
-            }
         }
         if let delivery = windowsPresses.continuation(type, code: code, isRepeat: isRepeat) {
             cancelLoneModifiers()

@@ -15,10 +15,6 @@ final class Model: ObservableObject {
     @Published private(set) var section: Pane? = .general
     private var navigation = SettingsNavigation()
 
-    var usesVoiceOverSpeech: Bool {
-        special("_coexist") as? Bool == true && get("speech", "useVoiceOver") as? Bool == true
-    }
-
     func selectSection(_ pane: Pane?) {
         guard pane != section else { return }
         navigation.selected()
@@ -63,10 +59,6 @@ final class Model: ObservableObject {
     }
 
     private func receiveState(_ state: [String: Any]) {
-        if state["_directControls"] as? Bool == true {
-            NSApp.terminate(nil)
-            return
-        }
         self.state = state
         connected = true
         if let fields = state["_navigation"] as? [String: Any] { navigate(fields) }

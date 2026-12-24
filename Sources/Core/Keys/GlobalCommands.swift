@@ -237,7 +237,8 @@ public final class GlobalCommands: ScriptableObject {
             else { Speech.mode = .talk; Speech.speakMessage(words); Speech.mode = next }
         }
         script("sayAll", String(localized: "Reads from the caret to the end of the text", comment: "A command, as the key list and keyboard help say it"), gestures: ["kb(laptop):turnover+a", "kb(desktop):turnover+downArrow", "kb:turnover+a", "kb:turnover+downArrow"], category: text) { _ in
-            SayAll.readFromCursor()
+            guard let obj = API.caretObject else { return }
+            SayAll.readText(from: obj)
         }
         script("reportCurrentLine", String(localized: "Reports the current line. Pressed twice, spells it", comment: "A command, as the key list and keyboard help say it"), gestures: ["kb(laptop):turnover+l", "kb(desktop):turnover+upArrow", "kb:turnover+l", "kb:turnover+upArrow", "kb:turnover+shift+."], category: text) { _ in
             GlobalCommands.reportUnit(.line)
@@ -363,7 +364,6 @@ public final class GlobalCommands: ScriptableObject {
             info.locationText { Speech.speakMessage($0 ?? String(localized: "location unknown", comment: "The application doesn't say where the caret is")) }
         }
         script("cycleSymbolLevel", String(localized: "Cycles the punctuation and symbol level", comment: "A command, as the key list and keyboard help say it"), gestures: ["kb:turnover+p"], category: speechCat) { _ in
-            guard !SynthRing.routeToVoiceOver() else { return }
             let all = SymbolLevel.allCases
             config.speech.symbolLevel = all[(config.speech.symbolLevel.rawValue + 1) % all.count]
             config.save()
@@ -476,7 +476,6 @@ public final class GlobalCommands: ScriptableObject {
     ]
 
     static func changeRate(_ delta: Float) {
-        guard !SynthRing.routeToVoiceOver(delta < 0 ? "decrease rate" : "increase rate") else { return }
         // Through VoiceOver first, as the speech settings ring is (SpeechParity): one rate for both readers.
         if SpeechParity.applies("rate") {
             SpeechParity.step("rate", by: Int((delta / 0.05).rounded())) { percent in

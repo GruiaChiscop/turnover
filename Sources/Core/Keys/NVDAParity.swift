@@ -463,21 +463,6 @@ package enum NVDAMouse {
 // MARK: - The synth settings ring
 
 package enum SynthRing {
-    /// The app owns VoiceOver's command delivery. A nil command asks whether VoiceOver
-    /// owns the settings when there is no matching command on its speech rotor.
-    package static var voiceOverControls: ((String?) -> Bool)?
-
-    @discardableResult
-    package static func routeToVoiceOver(_ command: String? = nil) -> Bool {
-        guard config.speech.useVoiceOver, voiceOverControls?(command) == true else { return false }
-        if command == nil { announceVoiceOverControls() }
-        return true
-    }
-
-    package static func announceVoiceOverControls() {
-        Speech.speakMessage(String(localized: "Use Control Option Command Shift with Left or Right Arrow to choose a VoiceOver speech setting, then Up or Down Arrow with the same modifiers to change it.", comment: "Spoken when a local speech shortcut has no equivalent while using VoiceOver speech"))
-    }
-
     /// A natural voice's speed is the rate, as a Mac voice's is; its voices are in the voice stop.
     /// VoiceOver's ring (16 Oct 2026: the chord and what it turns must feel the same): pitch is in it.
     /// (Its last stop was "sync with VoiceOver", 16 Oct 2026, until 2 Nov 2026: The owner, "I don't think it fits there
@@ -500,8 +485,6 @@ package enum SynthRing {
     }
 
     static func step(_ by: Int) {
-        let arrow: VoiceOverKeyPolicy.SpeechArrow = by < 0 ? .previous : .next
-        guard !routeToVoiceOver(arrow.command) else { return }
         index = (index + by + settings.count) % settings.count
         Speech.speakMessage("\(name(settings[index])) \(value(settings[index]))")
     }
@@ -535,14 +518,11 @@ package enum SynthRing {
 
     /// One setting by name, for a VoiceOver command cloned from the export ("increase rate").
     static func change(_ setting: String, by: Int) {
-        guard !routeToVoiceOver("\(by < 0 ? "decrease" : "increase") \(setting)") else { return }
         guard let i = settings.firstIndex(of: setting) else { return }
         change(by, large: false, setting: settings[i])
     }
 
     static func change(_ by: Int, large: Bool) {
-        let arrow: VoiceOverKeyPolicy.SpeechArrow? = large ? nil : (by < 0 ? .lower : .raise)
-        guard !routeToVoiceOver(arrow?.command) else { return }
         if index >= settings.count { index = 1 }   // the ring shrank (Kokoro switched off)
         change(by, large: large, setting: settings[index])
     }

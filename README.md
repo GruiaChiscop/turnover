@@ -2,7 +2,7 @@
 
 A free, open-source screen reader for the Mac, designed to work alongside VoiceOver.
 
-TurnOver handles reading and navigation in your apps while VoiceOver can speak in your usual voice.
+TurnOver reads the apps you give it, with its own voice, and VoiceOver reads the rest of the Mac.
 You can switch the reader for the app in front and TurnOver remembers your choice.
 
 TurnOver started with writing in Microsoft Word. VoiceOver shortcuts are the default. NVDA Keys and JAWS Keys
@@ -86,14 +86,12 @@ app without speaking; TESTING.md has the rest.
 
 ## Where TurnOver stands
 
-The next release uses **CoExist** by default for new installations on macOS 14.2 or later. TurnOver handles
-ordinary apps. VoiceOver handles System Settings, VoiceOver Utility, the login and lock screens, and macOS
-security prompts TurnOver recognizes. When TurnOver reads, it uses VoiceOver's speech and follows its voice and
-language settings. TurnOver can speak on its own if VoiceOver speech is unavailable. Updating keeps your existing
-setup and app choices.
+**CoExist** is the default for new installations on macOS 14.2 or later: VoiceOver stays on, and TurnOver reads
+ordinary apps with its own voice. VoiceOver handles the login and lock screens and the macOS security prompts
+TurnOver recognizes. Updating keeps your existing setup and app choices.
 
-Press Command Control M to open the TurnOver menu. Choose Tools, then Open VoiceOver Voice Settings to change
-the voice. Press Command Control Slash to hand the app in front to VoiceOver or give it back to TurnOver.
+Press Command Control M to open the TurnOver menu. Choose Settings, then Speech to change the voice. Press Command
+Control Slash to hand the app in front to VoiceOver or give it back to TurnOver.
 
 The [roadmap](PUBLIC-ROADMAP.md) covers keyboard styles, the plugin library and planned work.
 See the [project decisions](docs/DECISIONS.md) for the reader defaults and upgrade policy.

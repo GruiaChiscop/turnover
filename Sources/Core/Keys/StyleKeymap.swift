@@ -44,7 +44,7 @@ public enum StyleKeymap {
         let style = config.general.style
         guard style == .narrator || style == .jaws else { return nil }
         let t = table(for: style)
-        let sayAll = SayAll.localReaderIsRunning || SayAll.keyArrivedDuringSayAll.value
+        let sayAll = SayAll.isRunning || SayAll.keyArrivedDuringSayAll.value
         for id in UserGestures.identifiers(of: g) {
             let key = normalizeGestureIdentifier(id)
             if sayAll, let name = t.sayAll[key], let s = resolve(name) { return s }

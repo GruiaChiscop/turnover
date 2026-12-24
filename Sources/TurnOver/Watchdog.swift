@@ -133,13 +133,7 @@ final class Watchdog: Sendable {
     /// never make recovery depend on it finishing (#155, 28 Oct 2026).
     nonisolated private static let warning = RecoveryWarning()
     nonisolated static func sayOutside(_ text: String) {
-        if Coexist.on && KeySettings.current.useVoiceOverSpeech {
-            DispatchQueue.global(qos: .userInitiated).async {
-                if !VoiceOverOutput.announce(text) { warning.say(text) }
-            }
-        } else {
-            warning.say(text)
-        }
+        warning.say(text)
     }
     nonisolated static func waitForSaying() {
         if !warning.wait() { WatchdogHeartbeat.diagnose { Log.error("speech: the recovery warning exceeded two seconds; continuing recovery") } }

@@ -101,7 +101,7 @@ public enum Feedback {
         let turnOverKey = ["caps", "controlOption", "both", "insert"].contains(settings.general.turnOverKey) ? settings.general.turnOverKey : "unknown"
         let safeSettings: [String: Any] = [
             "general": ["keyboardStyle": settings.general.style.rawValue, "turnOverKey": turnOverKey],
-            "speech": ["useVoiceOver": settings.speech.useVoiceOver, "rate": settings.speech.rate, "volume": settings.speech.volume,
+            "speech": ["rate": settings.speech.rate, "volume": settings.speech.volume,
                        "symbolLevel": settings.speech.symbolLevel.rawValue, "autoLanguageSwitching": settings.speech.autoLanguageSwitching],
             "keyboard": ["speakTypedCharacters": settings.keyboard.speakTypedCharacters.rawValue,
                          "speakTypedWords": settings.keyboard.speakTypedWords.rawValue, "speakCommandKeys": settings.keyboard.speakCommandKeys,

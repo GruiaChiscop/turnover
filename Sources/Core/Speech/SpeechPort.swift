@@ -245,9 +245,7 @@ final class SpeechPort {
         // A chosen item runs as close(); run(), so look a turn later: only a question closed with no choice is "not now".
         TurnOverMenu.shared.onClose = { [weak self] in DispatchQueue.main.async { MainActor.assumeIsolated { if self?.asking.contains(speaker.id) == true { self?.asking.remove(speaker.id); self?.tellAll(speaker.id) } } } }
         TurnOverMenu.shared.openList(verbatim: String(localized: "\(speaker.name) wants TurnOver to speak for it. Do you trust it?", comment: "An app asking to speak through TurnOver: its name"), items: [
-            MenuItem("Don't allow", .action { decide(false) }, hint: SettingsBridge.simpleReader
-                     ? "You can change this in the TurnOver menu, Help, Privacy and permissions"
-                     : "You can change this in Settings, Other apps' speech"),
+            MenuItem("Don't allow", .action { decide(false) }, hint: "You can change this in Settings, Other apps' speech"),
             MenuItem("Allow", .action { decide(true) }, hint: "\(speaker.name) can make TurnOver say anything while it is the app in front, and nothing else"),
             MenuItem("Not now", .action { decide(nil) }, hint: "Asked again the next time it wants to speak"),
         ])

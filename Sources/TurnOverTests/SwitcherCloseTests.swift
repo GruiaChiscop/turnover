@@ -26,16 +26,6 @@ func switcherCloseTests() {
         expect(requests, names + [names[1]], "one failed focus subscription is tried again without duplicating the others")
         expect(AXHandler.pendingNotifications(in: second), [])
     }
-    test("app activation: stale focus cannot fall back to local speech during a VoiceOver switch") {
-        @MainActor func current(_ active: pid_t, _ running: Bool, _ native: Bool, _ front: pid_t?) -> Bool {
-            AXHandler.activationStillCurrent(pid: 10, active: active, running: running, nativeAtStart: native, front: front)
-        }
-        check(!current(10, true, true, 11), "Steam replaced its helper before focus arrived")
-        check(!current(11, true, true, 10), "a newer activation won")
-        check(!current(10, false, true, 10), "observation ended")
-        check(current(10, true, true, 10) && current(10, true, true, nil), "same app or unknown front")
-        check(current(10, true, false, 11), "preserve local application recovery")
-    }
     typealias W = SwitcherCloseWatcher
     func decide(held: Bool = false, front: pid_t? = 10, active: pid_t = 10, said: String? = nil,
                 name: String? = "Safari", closed: Double? = 0, switcherFocused: Bool = true,

@@ -36,9 +36,6 @@ public enum CoexistOnboarding {
         settings.applications.leadMode = "everywhere"
         settings.applications.leadBundles = apps
         defaults.set(true, forKey: "coexist")
-        // Keep the familiar voice on a new install. Runtime availability decides when
-        // TurnOver must provide its own speech without changing VoiceOver permissions.
-        settings.speech.useVoiceOver = true
         // The new welcome already explains CoExist (10 Dec 2026, build 26).
         defaults.set(true, forKey: seenKey)
         return settings
@@ -71,8 +68,7 @@ public enum CoexistOnboarding {
     public static func addNewApps(to settings: inout Config, defaults: UserDefaults = .standard,
                                   supported: Bool = CoexistAvailability.isSupported) -> Bool {
         let offered = Set(defaults.stringArray(forKey: offeredKey) ?? [])
-        // VoiceOver users keep their chosen assignments on update, including an empty list.
-        guard !settings.speech.useVoiceOver, supported, (defaults.object(forKey: "coexist") as? Bool) == true, settings.applications.perAppReaders,
+        guard supported, (defaults.object(forKey: "coexist") as? Bool) == true, settings.applications.perAppReaders,
               settings.applications.leadMode == "apps" else { return false }
         if offered.isEmpty || settings.applications.leadBundles.isEmpty {
             // Mark current apps as offered for an older setup or a deliberately empty list (the CoExist audit, 10 Dec 2026).

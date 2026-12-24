@@ -1250,7 +1250,6 @@ nonisolated final class WindowsKeyLayer: @unchecked Sendable {   // callbacks an
     }
 
     private static let posting = DispatchQueue(label: "turnover.windowskeys.post")
-    private static let voiceCommands = DispatchQueue(label: "turnover.voiceover.commands")
     // 10 Dec 2026, the CoExist audit review: the posting queue owns the cache; the tap never reads preferences.
     private var appleScriptPreference: (enabled: Bool, expiresAt: ContinuousClock.Instant)?
 
@@ -1293,28 +1292,6 @@ nonisolated final class WindowsKeyLayer: @unchecked Sendable {   // callbacks an
         event.setAttribute(commander, forKeyword: AEKeyword(keySubjectAttr))
         event.setParam(.init(string: name), forKeyword: AEKeyword(keyDirectObject))
         return event
-    }
-
-    static func sendVoiceOverCommand(_ name: String, voice: pid_t, whileCurrent: @escaping @Sendable () -> Bool,
-                                     onSuccess: @escaping @MainActor () -> Void,
-                                     onFailure: @escaping @MainActor () -> Void) {
-        let expires = ContinuousClock.now + .milliseconds(450)
-        voiceCommands.async {
-            guard whileCurrent() else { return }
-            guard ContinuousClock.now < expires else {
-                onMain { if whileCurrent() { onFailure() } }
-                return
-            }
-            let target = NSAppleEventDescriptor(processIdentifier: voice)
-            if VoiceOverSettings.appleScriptEnabled() != false,
-               let event = commanderEvent(name, target: target), whileCurrent(),
-               let reply = try? event.sendEvent(options: [.waitForReply, .neverInteract, .dontRecord], timeout: 0.45),
-               (reply.paramDescriptor(forKeyword: AEKeyword(keyErrorNumber))?.int32Value ?? 0) == 0 {
-                onMain { if whileCurrent() { onSuccess() } }
-                return
-            }
-            onMain { if whileCurrent() { onFailure() } }
-        }
     }
 
     private static func submitBrowseCommand(_ name: String, source: VoiceOverDispatch) {

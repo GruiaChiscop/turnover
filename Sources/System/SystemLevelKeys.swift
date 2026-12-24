@@ -204,13 +204,9 @@ public enum SystemLevelKeys {
     /// Tests stand in for the app having taken the reading.
     package static var turnOverReads: () -> Bool = { Core.turnOverReads }
 
-    /// VoiceOver says these keys itself wherever its voice is heard.
+    /// VoiceOver says these keys itself wherever it reads.
     private static var announces: Bool {
-        commanded || announces(turnOverReads: turnOverReads(), voiceOverVoice: Speech.usesVoiceOverVoice,
-                  voiceOverOn: Speech.voiceOverEnabledForOutput() && !Speech.voiceOverGoneForOutput)
-    }
-    nonisolated package static func announces(turnOverReads: Bool, voiceOverVoice: Bool, voiceOverOn: Bool) -> Bool {
-        turnOverReads && !(voiceOverVoice && voiceOverOn)
+        commanded || turnOverReads()
     }
 
     package static func words(_ level: Level, _ percent: Int) -> String {

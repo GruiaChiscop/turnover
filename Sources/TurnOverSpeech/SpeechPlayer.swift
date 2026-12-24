@@ -224,8 +224,8 @@ public final class SpeechPlayer: @unchecked Sendable {
         noteBusy()
     }
 
-    public convenience init(voice: String, rate: Float = 0.55, bufferFrames: UInt32 = 128, startOnDemand: Bool = false) throws {
-        try self.init(voice: voice, rate: rate, bufferFrames: bufferFrames, startOnDemand: startOnDemand, outputStartupForTesting: nil)
+    public convenience init(voice: String, rate: Float = 0.55, bufferFrames: UInt32 = 128) throws {
+        try self.init(voice: voice, rate: rate, bufferFrames: bufferFrames, startOnDemand: false, outputStartupForTesting: nil)
     }
 
     package convenience init(outputStartupForTesting: @escaping @Sendable () throws -> Void) throws {

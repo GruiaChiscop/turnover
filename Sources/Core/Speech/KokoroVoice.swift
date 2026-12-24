@@ -99,7 +99,6 @@ public enum KokoroVoice {
     /// sample was cancelled and only the menu was heard, in the Mac voice).
     public static func preview(_ v: String, text: String? = nil) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-            guard !Speech.usesVoiceOverVoice else { return }
             Speech.player.speak(text ?? "This is \(displayName(v).components(separatedBy: ",")[0]). The harbour opens at nine.", interrupt: true, voice: "external:" + v)
         }
     }

@@ -3,7 +3,7 @@
 A plugin can label controls, add commands and decide which changes to announce. Start with an app profile.
 It uses JSON files and needs no programming. If you have enabled optional scripts, review the permissions before approving one.
 
-Press **Command Control M**, then choose **Plugins**. In older setups choose **Tools**, then **Plugins**.
+Press **Command Control M**, then choose **Tools**, then **Plugins**.
 
 ## Using one
 

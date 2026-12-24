@@ -35,7 +35,6 @@ enum Pane: String, CaseIterable, Identifiable {
 struct ContentView: View {
     @EnvironmentObject var model: Model
     var body: some View {
-        let usesTurnOverSpeech = model.connected && !model.usesVoiceOverSpeech
         NavigationSplitView {
             List(Pane.allCases, selection: Binding(get: { model.section }, set: model.selectSection)) { s in Text(s.title).tag(s) }
                 .navigationSplitViewColumnWidth(190)
@@ -63,11 +62,11 @@ struct ContentView: View {
             }
         }
         .frame(minWidth: 700, minHeight: 500)
-        .task(id: usesTurnOverSpeech) { @MainActor in
-            if usesTurnOverSpeech { VoiceLists.shared.refresh() }
+        .task(id: model.connected) { @MainActor in
+            if model.connected { VoiceLists.shared.refresh() }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            if usesTurnOverSpeech { VoiceLists.shared.refresh() }
+            if model.connected { VoiceLists.shared.refresh() }
         }
 
     }
@@ -290,32 +289,11 @@ struct SpeechView: View {
         }
     }
     var body: some View {
-        let useVoiceOver = model.bool("speech", "useVoiceOver")
-        let usesVoiceOver = model.usesVoiceOverSpeech
         Form {
-            if model.special("_coexist") as? Bool == true {
-                Picker("Speak using", selection: useVoiceOver) {
-                    Text("VoiceOver").tag(true)
-                    Text("TurnOver").tag(false)
-                }
-            } else if CoexistAvailability.isSupported {
-                Text("To use VoiceOver for speech, turn on CoExist in Screen reader behaviour.").font(.caption)
-            }
-            if usesVoiceOver {
-                Button("Open VoiceOver Voice Settings") { model.setSpecial("_voiceOverVoiceSettings", true) }
-                    .accessibilityHint("Opens VoiceOver Utility. If needed, choose Speech from the View menu.")
-            } else {
-                voiceBrowser
-            }
-            if usesVoiceOver || (showSpeechControls && localVoiceStateReady) {
-                speechControls(useVoiceOver: usesVoiceOver)
-            }
+            voiceBrowser
+            if showSpeechControls && localVoiceStateReady { speechControls }
         }.formStyle(.grouped).navigationTitle("Speech")
-            .task(id: usesVoiceOver) {
-                guard !usesVoiceOver else {
-                    showSpeechControls = false
-                    return
-                }
+            .task {
                 // Keep the output picker and voice list available while the sidebar reports
                 // its selection to accessibility, then lay out the remaining controls.
                 do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
@@ -323,7 +301,7 @@ struct SpeechView: View {
                 model.ask()
             }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-                if showSpeechControls && !usesVoiceOver { model.ask() }
+                if showSpeechControls { model.ask() }
             }
     }
 
@@ -397,30 +375,26 @@ struct SpeechView: View {
         }
     }
 
-    @ViewBuilder private func speechControls(useVoiceOver: Bool) -> some View {
-        if !useVoiceOver { localVoiceControls }
+    @ViewBuilder private var speechControls: some View {
+        localVoiceControls
         Picker("Punctuation", selection: model.int("speech", "symbolLevel")) {
             Text("None").tag(0); Text("Some").tag(1); Text("Most").tag(2); Text("All").tag(3)
         }
-        if !useVoiceOver {
-            Toggle("Switch language when text says it is in another", isOn: model.bool("speech", "autoLanguageSwitching"))
-            Picker("Where speech plays", selection: model.string("speech", "outputDevice", "")) {
-                Text("The Mac's default output").tag("")
-                ForEach(outputDevices, id: \.uid) { d in Text(d.name).tag(d.uid) }
-            }
+        Toggle("Switch language when text says it is in another", isOn: model.bool("speech", "autoLanguageSwitching"))
+        Picker("Where speech plays", selection: model.string("speech", "outputDevice", "")) {
+            Text("The Mac's default output").tag("")
+            ForEach(outputDevices, id: \.uid) { d in Text(d.name).tag(d.uid) }
         }
         // Sections and switches, not fold-outs: SwiftUI's DisclosureGroup offers accessibility no action to open it
         // (measured 2 Nov 2026: pressed, it stayed shut), so its contents couldn't be reached by keyboard at all.
         Section("Capitals") {
             Toggle("Say cap before a capital", isOn: model.bool("speech", "sayCapForCapitals"))
                 .accessibilityLabel("Say cap before a capital")
-            if !useVoiceOver {
                 Slider(value: model.number("speech", "capitalPitch"), in: 0...100, step: 10) { Text("Raise the pitch for a capital") }
-                    .accessibilityValue(model.number("speech", "capitalPitch").wrappedValue == 0 ? String(localized: "off", comment: "A setting that is off")
-                        : String(localized: "\(Int(model.number("speech", "capitalPitch").wrappedValue)) percent", comment: "A slider's value"))
-            }
+                .accessibilityValue(model.number("speech", "capitalPitch").wrappedValue == 0 ? String(localized: "off", comment: "A setting that is off")
+                    : String(localized: "\(Int(model.number("speech", "capitalPitch").wrappedValue)) percent", comment: "A slider's value"))
         }
-        if !useVoiceOver { localLanguageAndReadingControls }
+        localLanguageAndReadingControls
     }
 
     @ViewBuilder private var localLanguageAndReadingControls: some View {

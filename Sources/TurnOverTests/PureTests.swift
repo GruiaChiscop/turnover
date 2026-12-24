@@ -117,25 +117,6 @@ func pureTests() {
         let external = AssistiveVoice.configure(utterance, requested: "external:test", primary: id)
         check(external == "external:test", "track external failures separately")
     }
-    test("Speak using defaults to TurnOver for older or invalid settings") {
-        check(!Config().speech.useVoiceOver, "new settings default to TurnOver")
-        let decoder = JSONDecoder()
-        for json in [#"{"speech":{"rate":0.75}}"#, #"{"speech":{"useVoiceOver":"true","rate":0.75}}"#,
-                     #"{"speech":{"useVoiceOver":1,"rate":0.75}}"#, #"{"speech":{"useVoiceOver":null,"rate":0.75}}"#] {
-            let settings = try decoder.decode(Config.self, from: Data(json.utf8))
-            check(!settings.speech.useVoiceOver, json)
-            expect(settings.speech.rate, 0.75, "the existing rate is preserved")
-        }
-    }
-    test("Speak using saves and restores either choice") {
-        var settings = Config()
-        for useVoiceOver in [true, false] {
-            settings.speech.useVoiceOver = useVoiceOver
-            let saved = try JSONEncoder().encode(settings)
-            let restored = try JSONDecoder().decode(Config.self, from: saved)
-            expect(restored.speech.useVoiceOver, useVoiceOver)
-        }
-    }
     test("Speech settings checkbox edits the rotor without changing the all-voices default") {
         let available = ["siri", "alex", "natural"]
         check(VoiceRotorSelection.includes("siri", saved: []), "the default checks every offered voice")

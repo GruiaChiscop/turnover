@@ -100,47 +100,9 @@ public final class TurnOverMenu {
         announce()
     }
 
-    package enum SettingsDestination: Equatable {
-        case window, apps, voice, voiceOverUtility, keys, pointer, speechPermissions, menu
-
-        package var isList: Bool {
-            switch self {
-            case .window, .voice, .voiceOverUtility: return false
-            case .apps, .keys, .pointer, .speechPermissions, .menu: return true
-            }
-        }
-    }
-
-    package static func settingsDestination(_ section: String?, simpleReader: Bool) -> SettingsDestination {
-        guard simpleReader else { return .window }
-        switch section {
-        case nil, "General", "Apps", "Screen reader behaviour": return .apps
-        case "Speech": return .voice
-        case "Braille", "Sounds": return .voiceOverUtility
-        case "Keyboard": return .keys
-        case "Trackpad and mouse": return .pointer
-        case "Other apps' speech": return .speechPermissions
-        default: return .menu
-        }
-    }
-
     /// Dispatch the layer and screen reader settings keys through the same destinations.
     public func openSettings(_ section: String? = nil) {
-        switch Self.settingsDestination(section, simpleReader: SettingsBridge.simpleReader) {
-        case .window: SettingsBridge.openWindow(section: section)
-        case .apps: openList("Apps TurnOver reads", items: readerAppItems())
-        case .voice: VoiceOverSettings.openVoiceSettings()
-        case .voiceOverUtility:
-            if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.VoiceOverUtility") {
-                NSWorkspace.shared.open(url)
-            } else {
-                Speech.speakMessage(String(localized: "VoiceOver Utility couldn’t open", comment: "Opening VoiceOver voice settings failed"))
-            }
-        case .keys: openList("Keys", items: keysItems())
-        case .pointer: openList("Trackpad and mouse", items: pointerItems())
-        case .speechPermissions: openList("Apps that speak through TurnOver", items: SpeechPort.shared.menuItems())
-        case .menu: open()
-        }
+        SettingsBridge.openWindow(section: section)
     }
 
     /// For tests: the open list as an outline, submenus expanded.
@@ -459,28 +421,14 @@ public final class TurnOverMenu {
 
     // MARK: The tree
 
-    private func rootItems() -> [MenuItem] { rootItems(simpleReader: SettingsBridge.simpleReader) }
-
-    package func rootItems(simpleReader: Bool, practice: Bool = false) -> [MenuItem] {
+    package func rootItems(practice: Bool = false) -> [MenuItem] {
         var items: [MenuItem] = []
         if !practice, let app = thisAppItem() { items.append(app) }
-        if simpleReader {
-            items.append(MenuItem("Apps TurnOver reads", .submenu { self.readerAppItems() },
-                                  hint: "Choose which apps TurnOver navigates. Command Control Slash switches readers in the current app"))
-        } else {
-            items.append(MenuItem("Settings", .action { SettingsBridge.openWindow() }, hint: "Every setting, in a window with sections down the side"))
-            items.append(MenuItem("Keys", .submenu { self.keysItems() }, hint: "Every shortcut here, keyboard help, and your own keys"))
-        }
-        if simpleReader {
-            if Edition.includesPlugins {
-                items.append(MenuItem("Plugins", .submenu { self.pluginItems() }, hint: "Make, install and reload plugins"))
-            }
-            items.append(MenuItem("Tools", .submenu { self.toolItems(simpleReader: true) }, hint: "VoiceOver voice, open at login, feedback and force quit"))
-        } else {
-            items.append(MenuItem("Tools", .submenu { self.toolItems(simpleReader: false) }, hint: "The apps TurnOver reads, the VoiceOver settings copy, feedback, force quit, plugins"))
-        }
-        items.append(MenuItem("Help", .submenu { self.helpItems(simpleReader: simpleReader) },
-                              hint: simpleReader ? "The guide, privacy and permissions, and updates" : "The guide, about TurnOver, updates and previous builds"))
+        items.append(MenuItem("Settings", .action { SettingsBridge.openWindow() }, hint: "Every setting, in a window with sections down the side"))
+        items.append(MenuItem("Keys", .submenu { self.keysItems() }, hint: "Every shortcut here, keyboard help, and your own keys"))
+        items.append(MenuItem("Tools", .submenu { self.toolItems() }, hint: "The apps TurnOver reads, the VoiceOver settings copy, feedback, force quit, plugins"))
+        items.append(MenuItem("Help", .submenu { self.helpItems() },
+                              hint: "The guide, about TurnOver, updates and previous builds"))
         items.append(Self.supportItem)
         // A practice window has no front app. Keep third-party callbacks out
         // of its preview. It only reads titles one level into our own menus.
@@ -493,7 +441,7 @@ public final class TurnOverMenu {
     }
 
     /// Help: what is new to try, about, then the guide, updates, previous builds and uninstall (aboutItems, set by the app).
-    private func helpItems(simpleReader: Bool) -> [MenuItem] {
+    private func helpItems() -> [MenuItem] {
         var items: [MenuItem] = []
         if let practiceShortcuts {
             items.append(MenuItem("Practise the shortcuts", .action {
@@ -509,15 +457,10 @@ public final class TurnOverMenu {
         if let l = NewToTry.latest { items.append(MenuItem("What to test in build \(String(describing: l.build))", .submenu { NewToTry.menuItems() })) }
         items.append(MenuItem("About TurnOver", .action {
             let version = String(describing: Edition.version), build = String(describing: Edition.build)
-            if simpleReader {
-                Speech.speakMessage(String(localized: "TurnOver \(version), build \(build), adds navigation to VoiceOver. Choose which apps it navigates under Apps TurnOver reads.", comment: "About TurnOver alongside VoiceOver"))
-                return
-            }
             Speech.speakMessage(Coexist.on
                 ? String(localized: "TurnOver \(version), build \(build), a screen reader for the Mac. It reads the apps you give it under Tools; with CoExist on, VoiceOver reads the rest. Feature requests and bug reports through GitHub.", comment: "About TurnOver")
                 : String(localized: "TurnOver \(version), build \(build), a screen reader for the Mac. It reads the apps you give it under Tools. Feature requests and bug reports through GitHub.", comment: "About TurnOver"))
         }))
-        if simpleReader { items.append(MenuItem("Privacy and permissions", .submenu { self.privacyItems() })) }
         items.append(contentsOf: aboutItems)
         return items
     }
@@ -695,23 +638,8 @@ public final class TurnOverMenu {
         return items
     }
 
-    private func toolItems(simpleReader: Bool) -> [MenuItem] {
+    private func toolItems() -> [MenuItem] {
         var items: [MenuItem] = []
-        if simpleReader {
-            items.append(MenuItem("Send feedback", .submenu { self.feedbackItems() }, hint: "Save a report or open the problem form"))
-            items.append(MenuItem("Force quit an app", .action { ForceQuit.open() }))
-            items.append(MenuItem("Open VoiceOver Voice Settings", .action { VoiceOverSettings.openVoiceSettings() }))
-            items.append(MenuItem("Open TurnOver at login", .toggle(get: { config.general.openAtLogin }, set: {
-                config.general.openAtLogin = $0
-                self.onGeneralChanged?()
-            })))
-            items.append(keyboardLayoutItem)
-            if !config.keyboard.userGestures.isEmpty { items.append(customKeysItem) }
-            if let h = handOverItem { items.append(h) }
-            // A saved override must remain reversible, even on the smaller menu.
-            if Trackpad.controlOn || config.presentation.mouseTracking { items += pointerItems() }
-            return items
-        }
         if config.applications.perAppReaders {
             items.append(MenuItem("Apps TurnOver reads", .submenu { self.applicationItems() }, hint: "Which apps TurnOver reads, and which VoiceOver reads (readers per app, Settings, Experimental)"))
         }
@@ -725,28 +653,6 @@ public final class TurnOverMenu {
         items += pointerItems()
         // Until the Settings window has a Braille section (a contributor's, 21 Oct 2026), braille stays here.
         items.append(MenuItem("Braille", .submenu { self.brailleItems() }, hint: "Until braille has its section in Settings"))
-        return items
-    }
-
-    private func privacyItems() -> [MenuItem] {
-        var items = [
-            MenuItem("Apps that speak through TurnOver", .submenu { SpeechPort.shared.menuItems() },
-                     hint: "Review or revoke which apps can request speech"),
-            MenuItem("Open macOS Privacy and Security", .action {
-                if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security"), NSWorkspace.shared.open(url) { return }
-                NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/System Settings.app"))
-            }, hint: "Manage Accessibility, Input Monitoring, and screen and audio permissions in System Settings"),
-        ]
-        // Keep a previously enabled debug port reversible from the smaller menu.
-        if config.games.readBigPicture {
-            items.append(MenuItem("Read Steam's Big Picture", .toggle(get: { config.games.readBigPicture }, set: {
-                config.games.readBigPicture = $0
-                Games.restartBigPicture()
-            }), hint: "Off removes Steam's debugging port when you restart Steam"))
-        }
-        if config.games.readBigPicture || NSWorkspace.shared.urlForApplication(withBundleIdentifier: Games.steamBundle) != nil {
-            items.append(MenuItem("Restart Steam", .action { Games.restartSteam() }))
-        }
         return items
     }
 
@@ -887,19 +793,6 @@ public final class TurnOverMenu {
 
     /// Installed by the app: applying "open at login" and "show in the menu bar" is the Mac layer's job.
     public var onGeneralChanged: (() -> Void)?
-
-    private func readerAppItems() -> [MenuItem] {
-        guard config.applications.leadMode != "voiceover" else {
-            return [MenuItem("VoiceOver reads everywhere. Press Command Control Comma, then A to change who reads.", .select {})]
-        }
-        return SettingsBridge.currentReaderApps().map { app in
-            MenuItem("Read \(app.name) with TurnOver", .toggle(get: { SettingsBridge.configuredReaderLeads(app.bundle, apps: config.applications) }, set: { on in
-                if SettingsBridge.changeReader(app.bundle, toTurnOver: on, settings: &config) {
-                    self.leadModeChanged?()
-                }
-            }), hint: "Off gives this app to VoiceOver")
-        }
-    }
 
     /// Which applications TurnOver leads in: the listed ones and every regular application running now.
     private func applicationItems() -> [MenuItem] {

@@ -47,8 +47,6 @@ public enum SettingsBridge {
     /// every change after), "ask" (the settings now), "patch" (a change).
     /// Set by the app: the swap setting changed in the window (on or off).
     public static var onSwapChanged: ((Bool) -> Void)?
-    /// Set by the app: the choice in Speech, Speak using changed in Settings or through a profile.
-    public static var onSpeechOutputChanged: ((Bool) -> Void)?
 
     /// The last ordinary app in front, apart from TurnOver and its Settings: what the window's per-app verbosity
     /// list is for (27 Oct 2026).
@@ -67,7 +65,7 @@ public enum SettingsBridge {
     }
 
     public static func start() {
-        if !Coexist.on || !config.speech.useVoiceOver { SiriVoices.refresh() }
+        SiriVoices.refresh()
         guard !started else { return }
         started = true
         frontObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { n in
@@ -99,7 +97,7 @@ public enum SettingsBridge {
     }
 
     private static func refreshState(to reply: @escaping @Sendable ([String: Any]) -> Void, navigation: SettingsNavigation.Request? = nil) {
-        if !Coexist.on || !config.speech.useVoiceOver { SiriVoices.refresh() }
+        SiriVoices.refresh()
         languagesState = nil
         sendState(to: reply, navigation: navigation)
     }
@@ -125,10 +123,7 @@ public enum SettingsBridge {
         return made
     }
 
-    // The base config always keeps the saved TurnOver voice. Only enumerate
-    // voices, languages and audio devices for the controls that can use them.
-    package static func addLocalSpeechOptions(to dict: inout [String: Any], useVoiceOver: Bool) {
-        guard !useVoiceOver else { return }
+    private static func addSpeechOptions(to dict: inout [String: Any]) {
         dict["_kokoroAvailable"] = KokoroVoice.available
         dict["_naturalDownloaded"] = KokoroVoice.downloaded
         dict["_naturalDownloading"] = KokoroVoice.downloading
@@ -148,42 +143,6 @@ public enum SettingsBridge {
         dict["_otherLanguages"] = otherLanguagesState()
     }
 
-    package static var simpleReader: Bool {
-        usesDirectControls(coexist: Coexist.on, settings: config)
-    }
-
-    package static func usesDirectControls(coexist: Bool, settings: Config) -> Bool {
-        coexist && settings.speech.useVoiceOver && settings.applications.switchesAsAppsChange
-    }
-
-    static func currentReaderApps() -> [(bundle: String, name: String)] {
-        var current = frontApp
-        if let app = AppRequest.frontApp, let bundle = app.bundleIdentifier, !bundle.hasPrefix("com.turnover.") {
-            current = (bundle, app.localizedName ?? bundle)
-        }
-        return readerApps(config, front: current)
-    }
-
-    // Include the last foreground app so a plug-in can be used with an app outside the built-in list.
-    package static func readerApps(_ settings: Config, front: (bundle: String, name: String)?) -> [(bundle: String, name: String)] {
-        var names = [String: String]()
-        for app in Edition.supportedApps + Edition.devApps {
-            names[app.bundle] = TurnOverMenu.plainName(app.name)
-        }
-        names[Games.steamBundle] = "Steam"
-        let apps = settings.applications
-        let saved = apps.leadMode == "apps" ? apps.leadBundles + apps.voiceOverBundlesInAppsMode : apps.voiceOverBundles
-        for id in Edition.coexistApps + saved where names[id] == nil {
-            names[id] = NSRunningApplication.runningApplications(withBundleIdentifier: id).first?.localizedName ?? TurnOverMenu.appName(for: id)
-        }
-        if let front, front.bundle != Games.steamHelperBundle { names[front.bundle] = front.name }
-        names.removeValue(forKey: Bundle.main.bundleIdentifier ?? "")
-        names.removeValue(forKey: "com.turnover.settings")
-        return names.filter { !LeadPolicy.prefersVoiceOver($0.key) }
-            .sorted { $0.value.localizedStandardCompare($1.value) == .orderedAscending }
-            .map { (bundle: $0.key, name: $0.value) }
-    }
-
     static func configuredReaderLeads(_ bundle: String, apps: Config.Applications) -> Bool {
         guard !LeadPolicy.prefersVoiceOver(bundle) else { return false }
         if Games.leads(bundle) {
@@ -195,24 +154,14 @@ public enum SettingsBridge {
         return apps.listedForTurnOver(bundle)
     }
 
-    package static func changeReader(_ id: String, toTurnOver on: Bool, settings: inout Config) -> Bool {
-        guard !id.isEmpty, id != Bundle.main.bundleIdentifier, id != "com.turnover.settings",
-              !LeadPolicy.prefersVoiceOver(id),
-              settings.applications.switchesAsAppsChange, settings.applications.leadMode != "voiceover",
-              configuredReaderLeads(id, apps: settings.applications) != on else { return false }
-        settings.applications.give(id, toTurnOver: on)
-        return true
-    }
-
     static func sendState(to reply: (@Sendable ([String: Any]) -> Void)? = nil, navigation: SettingsNavigation.Request? = nil) {
         guard let data = try? JSONEncoder().encode(config),
               var dict = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return }
         if let navigation { dict["_navigation"] = navigation.fields }
         dict["_effectiveSounds"] = config.general.effectiveSounds
         dict["_soundSets"] = SoundSets.names()
-        addLocalSpeechOptions(to: &dict, useVoiceOver: Coexist.on && config.speech.useVoiceOver)
+        addSpeechOptions(to: &dict)
         dict["_coexist"] = Coexist.wouldBeOn
-        dict["_directControls"] = simpleReader
         // 2 Dec 2026 ("We probably need some sort of setting for trackpad and mouse in settings itself"): the trackpad's
         // gesture control lives outside the file, so the window asks for it here.
         dict["_trackpadAvailable"] = Trackpad.available
@@ -293,7 +242,6 @@ public enum SettingsBridge {
             KokoroVoice.preview(v)
         }
 
-        if patch["_voiceOverVoiceSettings"] as? Bool == true { VoiceOverSettings.openVoiceSettings(); return }
         if patch["_manageSiriVoices"] as? Bool == true { SystemVoiceChooser.open(); return }
         if patch["_downloadNaturalVoices"] as? Bool == true { KokoroVoice.download(); sendState() }
         if patch["_removeNaturalVoices"] as? Bool == true { KokoroVoice.remove() }
@@ -337,9 +285,8 @@ public enum SettingsBridge {
             let requestedOutput = (filePatch["speech"] as? [String: Any])?["outputDevice"] as? String
             next.speech.outputDevice = before.speech.outputDevice
             config = next
-            if before.speech.useVoiceOver && !next.speech.useVoiceOver { SiriVoices.refresh() }
             config.save()
-            SettingsProfiles.applyLive(previousSpeechOutput: before.speech.useVoiceOver)
+            SettingsProfiles.applyLive()
             KeySettings.refresh()
             TurnOverMenu.shared.onGeneralChanged?()
             // The hooks the menu's own items run (the Settings window is the menu's equal since 21 Oct 2026).
@@ -372,7 +319,6 @@ public enum SettingsBridge {
     private static var lastSectionRequest: UInt64 = 0
 
     static func openWindow(section: String? = nil) {
-        guard !simpleReader else { return }
         let request: SettingsNavigation.Request?
         if let section {
             let id = max(lastSectionRequest + 1, DispatchTime.now().uptimeNanoseconds)

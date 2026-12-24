@@ -87,12 +87,9 @@ final class MenuAnywhere {
     /// The layer's letters. Plugin commands (P), write a plugin (W) and the mode (E) left the layer (18 Oct 2026:
     /// "don't matter any more"); the plugin maker is still in the menu.
     static var letters: [String: (spoken: String, kind: Kind, action: @MainActor () -> Void)] {
-        let direct = SettingsBridge.simpleReader
         var l: [String: (spoken: String, kind: Kind, action: @MainActor () -> Void)] = [
         "m": (String(localized: "menu", comment: "A letter's command in the TurnOver layer (Command Control Comma)"), .list, { TurnOverMenu.shared.open() }),
-        "s": (direct ? String(localized: "Apps TurnOver reads", comment: "A letter's command in the TurnOver layer (Command Control Comma)")
-                     : String(localized: "settings window", comment: "A letter's command in the TurnOver layer (Command Control Comma)"),
-              direct ? .list : .run, { TurnOverMenu.shared.openSettings() }),
+        "s": (String(localized: "settings window", comment: "A letter's command in the TurnOver layer (Command Control Comma)"), .run, { TurnOverMenu.shared.openSettings() }),
         "/": (String(localized: "shortcuts here", comment: "A letter's command in the TurnOver layer (Command Control Comma)"), .list, { GlobalCommands.openShortcutsList() }),
         "r": (String(localized: "screen recognition", comment: "A letter's command in the TurnOver layer (Command Control Comma)"), .list, { MenuAnywhere.shared.recognize() }),
         "t": (String(localized: "switch reader", comment: "A letter's command in the TurnOver layer (Command Control Comma)"), .run, { MenuAnywhere.shared.switchLead?(MenuAnywhere.shared.voiceOverWasReading) }),
@@ -120,9 +117,7 @@ final class MenuAnywhere {
         let names = ["m": String(localized: "menu M", comment: "A letter's command, as the TurnOver layer lists them"), "t": String(localized: "switch reader T", comment: "A letter's command, as the TurnOver layer lists them"), "a": String(localized: "all apps A", comment: "A letter's command, as the TurnOver layer lists them"), "w": String(localized: "request this app W", comment: "A letter's command, as the TurnOver layer lists them"), "j": String(localized: "JAWS keys J", comment: "A letter's command, as the TurnOver layer lists them"),
                      "v": String(localized: "VoiceOver keys V", comment: "A letter's command, as the TurnOver layer lists them"), "n": String(localized: "NVDA keys N", comment: "A letter's command, as the TurnOver layer lists them"),
                      "h": String(localized: "guide H", comment: "A letter's command, as the TurnOver layer lists them"), "i": String(localized: "describe image I", comment: "A letter's command, as the TurnOver layer lists them"), "c": String(localized: "copy last spoken C", comment: "A letter's command, as the TurnOver layer lists them"), "g": String(localized: "gesture control G", comment: "A letter's command, as the TurnOver layer lists them"), "r": String(localized: "recognition R", comment: "A letter's command, as the TurnOver layer lists them"), "e": String(localized: "screen interface E", comment: "A letter's command, as the TurnOver layer lists them"), "d": String(localized: "direct D", comment: "A letter's command, as the TurnOver layer lists them"), "/": String(localized: "shortcuts slash", comment: "A letter's command, as the TurnOver layer lists them")]
-        let settings = SettingsBridge.simpleReader
-            ? String(localized: "Apps TurnOver reads S", comment: "A letter's command, as the TurnOver layer lists them")
-            : String(localized: "settings S", comment: "A letter's command, as the TurnOver layer lists them")
+        let settings = String(localized: "settings S", comment: "A letter's command, as the TurnOver layer lists them")
         let own = listOrder.filter { letters[$0] != nil }.compactMap { $0 == "s" ? settings : names[$0] } + PluginCommands.layerCommands(bundle: PluginCommands.frontBundle()).map { "\($0.title) \($0.letter.uppercased())" }
         return String(localized: "\(own.joined(separator: ", ")). Or Down Arrow for a list", comment: "The TurnOver layer's letters, then the list")
     }
@@ -491,8 +486,7 @@ final class MenuAnywhere {
             TurnOverMenu.shared.openSettings(section)
             return
         }
-        let destination = TurnOverMenu.settingsDestination(section, simpleReader: SettingsBridge.simpleReader)
-        stepIn(for: destination.isList ? .list : .run) { TurnOverMenu.shared.openSettings(section) }
+        stepIn(for: .run) { TurnOverMenu.shared.openSettings(section) }
     }
 
     func openProfiles() {

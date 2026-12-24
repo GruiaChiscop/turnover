@@ -127,12 +127,8 @@ extension AXHandler {
             return
         }
         // A system prompt (UserNotificationCenter's "wants access to control…") has a window but no focused window.
-        // An AX request can outlive the app switch and its VoiceOver session
-        // (Steam Helper to Steam). Do not read the previous window locally.
-        let nativeAtStart = Speech.voiceOverSession?.app == pid
         func stillCurrent() -> Bool {
-            Self.activationStillCurrent(pid: pid, active: activePid, running: running,
-                nativeAtStart: nativeAtStart, front: nativeAtStart ? NSWorkspace.shared.frontmostApplication?.processIdentifier : nil)
+            running && activePid == pid
         }
         let firstWindow = appEl.element(kAXFocusedWindowAttribute) ?? appEl.elements(kAXWindowsAttribute).first
         took("first window")
@@ -158,11 +154,6 @@ extension AXHandler {
         if API.focusObject?.pid == pid, API.focusObject?.role == .window { settleFocus(pid: pid, tries: 6) }
         // A system prompt still open behind this app: said after the app, with the way back to it.
         SystemPrompts.shared.remindIfWaiting(activated: pid)
-    }
-
-    package static func activationStillCurrent(pid: pid_t, active: pid_t, running: Bool,
-                                               nativeAtStart: Bool, front: pid_t?) -> Bool {
-        running && active == pid && (!nativeAtStart || front == nil || front == pid)
     }
 
     package static func keepsObservedActivationFocus(pid: pid_t, observed: TurnOverObject?,

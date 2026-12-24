@@ -57,65 +57,38 @@ private func withTurnOverSettings(role: String = "AXSlider", _ body: (TurnOverSe
 }
 
 func turnOverSettingsTests() {
-    test("VoiceOver direct controls stay available in each reading mode") {
-        var settings = Config()
-        settings.speech.useVoiceOver = true
-        settings.applications.perAppReaders = true
-        settings.applications.automaticHandOver = true
-        for mode in Config.Applications.leadModes {
-            settings.applications.leadMode = mode
-            check(SettingsBridge.usesDirectControls(coexist: true, settings: settings), mode)
-        }
-        check(!SettingsBridge.usesDirectControls(coexist: false, settings: settings), "standalone keeps the full window")
-        settings.speech.useVoiceOver = false
-        check(!SettingsBridge.usesDirectControls(coexist: true, settings: settings), "TurnOver speech keeps the full window")
-        settings.speech.useVoiceOver = true
-        settings.applications.automaticHandOver = false
-        check(!SettingsBridge.usesDirectControls(coexist: true, settings: settings), "manual switching keeps the full window")
-    }
-    test("VoiceOver direct menu offers app assignment, voice, login and speech permissions") {
+    test("TurnOver menu: Settings, Keys and the braille controls are on it") {
         @MainActor func children(_ title: String, in items: [MenuItem]) -> [MenuItem] {
             guard let item = items.first(where: { $0.title == title }), case .submenu(let make) = item.kind else {
                 Harness.fail("Missing submenu \(title)"); return []
             }
             return make()
         }
-        let native = TurnOverMenu.shared.rootItems(simpleReader: true)
-        check(native.contains { $0.title == "Apps TurnOver reads" }, "app assignment is on the main menu")
-        check(!native.contains { $0.title == "Settings" }, "the main menu has no Settings destination")
-        check(!native.contains { $0.title == "Keys" }, "VoiceOver help shortcuts replace the Keys submenu")
-        let tools = children("Tools", in: native).map(\.title)
-        check(tools.contains("Open TurnOver at login"), "login has a direct item")
-        check(tools.contains("Open VoiceOver Voice Settings"), "voice has a direct item")
-        let privacy = children("Privacy and permissions", in: children("Help", in: native))
-        check(privacy.contains { $0.title == "Open macOS Privacy and Security" }, "macOS permissions have a direct item")
-        check(!children("Apps that speak through TurnOver", in: privacy).isEmpty, "speech decisions are reachable")
-        let legacy = TurnOverMenu.shared.rootItems(simpleReader: false)
-        check(legacy.contains { $0.title == "Settings" }, "the full window is available on earlier setups")
-        check(children("Tools", in: legacy).contains { $0.title == "Braille" }, "existing braille controls remain reachable")
+        let menu = TurnOverMenu.shared.rootItems()
+        check(menu.contains { $0.title == "Settings" }, "the Settings window is on the menu")
+        check(menu.contains { $0.title == "Keys" }, "the Keys submenu is on the menu")
+        check(children("Tools", in: menu).contains { $0.title == "Braille" }, "braille controls are reachable")
     }
     test("Keyboard layout is a core choice independent of each style and plugin") {
         let saved = config
         defer { config = saved; KeySettings.refresh() }
-        for simple in [true, false] {
-            let menu = TurnOverMenu.shared.rootItems(simpleReader: simple)
-            let title = simple ? "Tools" : "Keys"
-            guard let keys = menu.first(where: { $0.title == title }), case .submenu(let open) = keys.kind,
-                  let layout = open().first(where: { $0.title == "Keyboard layout" }),
-                  case .cycle(let choices, let get, let set) = layout.kind else {
-                return Harness.fail("\(title) must include a hardware layout choice")
-            }
-            expect(choices, ["Laptop", "Full-size"])
-            for style in [KeyboardStyle.voiceOver, .nvda, .jaws] {
-                config.general.keyboardStyle = style.rawValue
-                for index in [1, 0] {
-                    set(index)
-                    KeySettings.refresh()
-                    expect(get(), index)
-                    expect(config.keyboard.layout, index == 1 ? "desktop" : "laptop")
-                    expect(KeySettings.current.desktopLayout, index == 1)
-                    expect(KeySettings.current.keyboardStyle, style)
-                }
+        let menu = TurnOverMenu.shared.rootItems()
+        let title = "Keys"
+        guard let keys = menu.first(where: { $0.title == title }), case .submenu(let open) = keys.kind,
+              let layout = open().first(where: { $0.title == "Keyboard layout" }),
+              case .cycle(let choices, let get, let set) = layout.kind else {
+            return Harness.fail("\(title) must include a hardware layout choice")
+        }
+        expect(choices, ["Laptop", "Full-size"])
+        for style in [KeyboardStyle.voiceOver, .nvda, .jaws] {
+            config.general.keyboardStyle = style.rawValue
+            for index in [1, 0] {
+                set(index)
+                KeySettings.refresh()
+                expect(get(), index)
+                expect(config.keyboard.layout, index == 1 ? "desktop" : "laptop")
+                expect(KeySettings.current.desktopLayout, index == 1)
+                expect(KeySettings.current.keyboardStyle, style)
             }
         }
     }
@@ -156,18 +129,6 @@ func turnOverSettingsTests() {
         GlobalCommands.openShortcutsList()
         check(!menu.debugOutline(depth: 1).contains(priorLine), "the removed shortcut stays out of the list")
     }
-    test("Settings shortcuts open direct controls alongside VoiceOver and keep legacy sections") {
-        let cases: [(String?, TurnOverMenu.SettingsDestination)] = [
-            (nil, .apps), ("Apps", .apps), ("Speech", .voice), ("Braille", .voiceOverUtility),
-            ("Keyboard", .keys), ("Trackpad and mouse", .pointer), ("Other apps' speech", .speechPermissions), ("Web pages", .menu),
-        ]
-        for (section, destination) in cases {
-            expect(TurnOverMenu.settingsDestination(section, simpleReader: true), destination)
-            expect(TurnOverMenu.settingsDestination(section, simpleReader: false), .window)
-        }
-        check(TurnOverMenu.SettingsDestination.apps.isList, "the app list holds keyboard control until it closes")
-        check(!TurnOverMenu.SettingsDestination.voice.isList, "VoiceOver Utility does not hold keyboard control")
-    }
     test("TurnOver Settings: cold navigation works once and a delayed reply respects manual selection") {
         let speech = SettingsNavigation.Request(id: 100, section: "Speech")
         let keyboard = SettingsNavigation.Request(id: 200, section: "Keyboard")
@@ -191,12 +152,6 @@ func turnOverSettingsTests() {
         }
         check(!SettingsEscape.closesWindow(keyCode: 53, modifiers: [.shift, .capsLock], editing: false, menuOpen: false), "Shift still changes the shortcut")
         check(!SettingsEscape.closesWindow(keyCode: 36, modifiers: .capsLock, editing: false, menuOpen: false), "Return leaves the window open")
-    }
-    test("TurnOver Settings: VoiceOver keeps the saved fallback without loading local controls") {
-        var state: [String: Any] = ["speech": ["voice": "saved voice", "useVoiceOver": true] as [String: Any]]
-        SettingsBridge.addLocalSpeechOptions(to: &state, useVoiceOver: true)
-        expect(state.count, 1, "no local voice catalogs or audio device lists")
-        expect((state["speech"] as? [String: Any])?["voice"] as? String, "saved voice")
     }
     test("Siri menu separates regional numbers and rejects uninstalled or incomplete models") {
         let orders = ["en-GB": [["name": "en-GB-D", "order": 4]], "en-US": [["name": "nora", "order": 4],

@@ -24,7 +24,7 @@ package final class MailAppModule: AppModule {
                gestures: ["kb:downArrow", "kb:upArrow"], category: "Mail") { [weak self] g in
             guard let self else { g.send(); return }
             self.readAhead(g)
-        }.isAvailable = { Self.place == "messages" && (Self.readsAhead || KeySettings.current.useVoiceOverSpeech) }
+        }.isAvailable = { Self.place == "messages" && Self.readsAhead }
         script("mail_toMailboxes", String(localized: "From the message list: the mailbox list (Shift Tab)", comment: "A command, as the key list and keyboard help say it"), gestures: ["kb:shift+tab"], category: "Mail") { [weak self] g in
             guard let self, let f = API.focusObject?.element else { g.send(); return }
             self.focusList("mailboxes", from: f)
@@ -115,7 +115,6 @@ package final class MailAppModule: AppModule {
     /// reads when Mail reports its selection, as it did until 10 Nov 2026.
     nonisolated static var readsAhead: Bool { UserDefaults.standard.object(forKey: "mailReadAhead") as? Bool ?? true }
     private var ahead = MailReadAhead()
-    private var voiceOverRows = MailVoiceOverRows()
 
     /// 30 Nov 2026 (issue 412, a JAWS user's "Messages Automatically Read" switched off): whether a message starts being
     /// read when it opens, in its own window or in the viewer. On unless the person turns it off in Mail's section of the
@@ -168,25 +167,14 @@ package final class MailAppModule: AppModule {
         guard let table, table.string(kAXDescriptionAttribute) == "messages" else { listsOwn(g); return }
         let selected = table.elements(kAXSelectedRowsAttribute)
         let now = ProcessInfo.processInfo.systemUptime
-        let voiceOverReady = Self.isMessageArrow(g.identifier) && Speech.voiceOverReady
-        if !voiceOverReady { voiceOverRows.clear() }
         // Nothing selected, or several: the list's own rules. At the top or bottom there is no next row: its edge.
         guard let current = selected.first, selected.count == 1 else {
-            ahead.clear(); voiceOverRows.clear(); listsOwn(g); return
-        }
-        let from = voiceOverReady ? voiceOverRows.base(selected: current, now: now) : ahead.base(selected: current, now: now) ?? current
-        guard voiceOverReady || Self.readsAhead,
-              let next = ObjectNavigator.neighbourRow(of: from, in: table, offset: g.keyName == "downArrow" ? 1 : -1) else {
             ahead.clear(); listsOwn(g); return
         }
-        // 13 Dec 2026: TurnOver spoke through VoiceOver a median of 97 ms before Mail confirmed each row. VoiceOver
-        // could then announce Mail's move itself and cut into that reading. Let it handle the row from the start.
-        if voiceOverReady {
-            ahead.clear()
-            voiceOverRows.expect(next, now: now)
-            Log.io("mail: leaving the message list arrow announcement to VoiceOver")
-            g.send()
-            return
+        let from = ahead.base(selected: current, now: now) ?? current
+        guard Self.readsAhead,
+              let next = ObjectNavigator.neighbourRow(of: from, in: table, offset: g.keyName == "downArrow" ? 1 : -1) else {
+            ahead.clear(); listsOwn(g); return
         }
         let serial = ahead.readingAhead(next, now: now)
         Log.io("mail: reading the \(g.keyName == "downArrow" ? "next" : "previous") row ahead of Mail")
@@ -204,10 +192,6 @@ package final class MailAppModule: AppModule {
             self.ahead.clear()
             EventHandler.queue(Event(.selection, ObjectFactory.make(actual)))
         }
-    }
-
-    private static func isMessageArrow(_ key: String) -> Bool {
-        key == "kb:upArrow" || key == "kb:downArrow"
     }
 
     /// The bundle of the system service that draws every app's Open and Save panels.
@@ -455,17 +439,7 @@ package final class MailAppModule: AppModule {
         // After Command Shift D: "sent" before the window and focus behind the compose window are read.
         if Self.sending != nil, [.foreground, .gainFocus].contains(event.kind) { Self.saySentIfGone() }
         if event.kind == .gainFocus { notePlace(event.obj.element) }
-        if event.kind == .gainFocus { ahead.clear(); voiceOverRows.clear() }
-        if event.kind == .selection,
-           voiceOverRows.defersSelection(event.obj.element, now: ProcessInfo.processInfo.systemUptime,
-                                         allowsNativeSpeech: Speech.voiceOverReady
-                                             && Self.place == "messages"
-                                             && Self.isMessageArrow(InputManager.lastKeyIdentifier)
-                                             && TurnOverObject.selectionNote == nil) {
-            Log.io("mail: Mail confirmed a row left to VoiceOver")
-            if let table = event.obj.element.element(kAXParentAttribute) { MailUnread.snapshot(table) }
-            return
-        }
+        if event.kind == .gainFocus { ahead.clear() }
         // Mail's own news of a row already read ahead: not read again. Its unread note is still taken.
         if event.kind == .selection, ahead.row != nil, !ahead.admits(event.obj.element, now: ProcessInfo.processInfo.systemUptime) {
             Log.io("mail: Mail confirmed the row read ahead")

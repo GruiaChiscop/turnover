@@ -43,7 +43,7 @@ nonisolated public enum LeadPolicy {
     }
 
     // 11 Dec 2026, macOS 27.2: Finder repeatedly took the front from Big Picture with VoiceOver muted.
-    // Keep both Steam processes in the game focus and helper admission rules even during the Activity trial.
+    // Steam and its helper need VoiceOver fully off, as do the games TurnOver leads.
     @MainActor private static let voiceOverOffApps: Set<String> = [Games.steamBundle, Games.steamHelperBundle]
 
     @MainActor package static func turnsVoiceOverOff(bundle: String) -> Bool {
@@ -53,12 +53,7 @@ nonisolated public enum LeadPolicy {
     /// The native change CoExist needs, independently of which reader already has the keys.
     /// An off chosen by the person stays theirs when they leave the game.
     @MainActor package static func coexistToggle(bundle: String, turnOverLeads: Bool,
-                                                voiceOverEnabled: Bool, offForApp: Bool,
-                                                steamActivity: Bool = false, usesVoiceOverSpeech: Bool = false) -> Bool? {
-        if usesVoiceOverSpeech || (steamActivity && voiceOverOffApps.contains(bundle)) {
-            // VoiceOver is the synthesizer even when TurnOver owns the keyboard.
-            return offForApp && !voiceOverEnabled ? true : nil
-        }
+                                                voiceOverEnabled: Bool, offForApp: Bool) -> Bool? {
         if turnOverLeads && turnsVoiceOverOff(bundle: bundle) {
             return voiceOverEnabled ? false : nil
         }

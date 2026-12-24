@@ -8,7 +8,7 @@ TurnOver keeps its own commands behind one key, so it never takes a shortcut awa
 | Letter | What it does |
 |---|---|
 | M | The TurnOver menu |
-| S | Apps TurnOver reads, or the Settings window on older setups |
+| S | The Settings window |
 | T | Switches the app in front between TurnOver and VoiceOver, and remembers it (also straight away: Command Control Slash) |
 | D | Direct: every key goes straight to the app in front and neither TurnOver nor VoiceOver says anything there, for a game or app that speaks for itself. Command shortcuts (Command Tab, Command Q) still work. D again to leave; remembered |
 | A | Who reads: TurnOver in its apps, TurnOver everywhere, or VoiceOver everywhere |
@@ -42,17 +42,17 @@ A single press turns TurnOver off or on everywhere. A small helper called TurnOv
 ## The TurnOver menu
 
 - **This app** controls who reads the app in front and lists that app’s commands.
-- **Apps TurnOver reads** chooses which apps use TurnOver. On older setups, look for **Settings** and the app list under **Tools**.
-- **Plugins** opens the library and the controls for installed plugins.
-- **Tools** opens VoiceOver’s voice settings, lets you choose a keyboard layout and controls whether TurnOver opens at login. Send feedback and force quit are also here. Older setups have Copy VoiceOver settings here and a separate **Keys** menu.
-- **Help** opens the guides and includes About TurnOver, updates, and **Privacy and permissions** on setups that use VoiceOver speech and switch readers by app.
+- **Settings** opens the Settings window: every setting, in sections down the side.
+- **Keys** lists every shortcut, turns on keyboard help, and has the keyboard layout and your own keys.
+- **Tools** has the apps TurnOver reads, Copy VoiceOver settings, Send feedback, Force quit, Plugins and braille.
+- **Help** opens the guides and includes About TurnOver and updates.
 
 In the menu, Right or Return opens a submenu or changes a setting; on a number (rate, volume) Left turns it down.
 Settings that restart TurnOver change only with Return.
 
 ## Sounds
 
-On older setups that have the Settings window, **Sounds** includes **Whose sounds** and lets you add sounds of your own.
+In the Settings window, **Sounds** includes **Whose sounds** and lets you add sounds of your own.
 
 A sound set is a folder with one audio file for each thing TurnOver can sound, such as a boundary, pressing an item, a menu opening or a page finishing loading. The file's name, without its ending, says which event it is for, for example `boundary.wav`. Wav, aiff, aif, caf, m4a and mp3 files all work.
 

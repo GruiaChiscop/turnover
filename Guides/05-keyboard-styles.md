@@ -1,12 +1,12 @@
 # Keyboard styles
 
 VoiceOver keys are built in. TurnOver works with laptop and full-size keyboards and keeps your current choice when you update.
-To use a number pad, open **Tools** in the TurnOver menu and set **Keyboard layout** to **Full-size**. On older setups, look under **Keys**. This choice is available with every style.
+To use a number pad, open **Keys** in the TurnOver menu and set **Keyboard layout** to **Full-size**. This choice is available with every style.
 
 To try another set of keys, you can install either plugin offline.
 
 1. Press **Command Control M**.
-2. Choose **Plugins**. On older setups, find it under **Tools**.
+2. Choose **Tools**, then **Plugins**.
 3. Choose **Plugin library**.
 4. Choose **NVDA Keys** or **JAWS Keys**.
 5. Choose **Install** for that plugin. Your current keys still work.
@@ -62,4 +62,4 @@ For shortcuts that work while VoiceOver reads a CoExist app, see [NVDA and JAWS 
 - TurnOver's own commands behind Command Control Comma never change with the style.
 - Keyboard help says what any key does without doing it. Press **VO K** with VoiceOver keys or **Caps Lock 1** with NVDA or JAWS keys.
 - Command Control Comma, then Slash, lists every key that works where you are.
-- Saved custom keys work in every style. In the TurnOver menu, **Tools**, then **My own keys** lets you change or remove them if you have any. On older setups, look under **Keys**.
+- Saved custom keys work in every style. In the TurnOver menu, **Keys**, then **My own keys** lets you change or remove them.

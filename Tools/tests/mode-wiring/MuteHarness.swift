@@ -68,10 +68,6 @@ import TurnOverCore
     var active = false
     var lead = Lead()
     var keyboard = Keyboard()
-    var voiceOverSpeechSelected = false
-    var directInput = false
-    var usesNativeSpeech: Bool { voiceOverSpeechSelected && !directInput }
-    var hasVoiceOutputSession = false
     var pendingMuteRetry: UUID?
     var muteFailureCount = 0
     var yieldedAfterMuteFailure = false
@@ -85,7 +81,7 @@ import TurnOverCore
         commits.append(generation)
         active = true
         Core.active = true
-        KeyboardHandler.bypass = usesNativeSpeech
+        KeyboardHandler.bypass = false
         pendingMuteRetry = nil
     }
 
@@ -131,30 +127,6 @@ import TurnOverCore
             VoiceOverTap.reply("prepared \(token)")
             VoiceOverTap.reply("on \(token)")
         }
-
-        let native = freshApp()
-        native.voiceOverSpeechSelected = true
-        VoiceOverTap.permissionPromptInFront = true
-        native.finishActivation(1)
-        check(native.commits == [1] && VoiceOverTap.prepares.isEmpty && native.denials == 0,
-              "native activation skips both the audio permission wait and mute preparation")
-        check(KeyboardHandler.bypass, "native activation leaves keys open until native output is ready")
-
-        let fromLocal = freshApp()
-        fromLocal.finishActivation(1)
-        let pendingLocal = VoiceOverTap.prepares.last ?? 0
-        fromLocal.voiceOverSpeechSelected = true
-        fromLocal.finishActivation(1)
-        completeMute(pendingLocal)
-        check(fromLocal.commits == [1] && !VoiceOverTap.hasLease && VoiceOverTap.commits.isEmpty,
-              "switching to native activation releases an earlier pending mute")
-
-        let direct = freshApp()
-        direct.voiceOverSpeechSelected = true
-        direct.directInput = true
-        direct.finishActivation(1)
-        check(direct.commits.isEmpty && VoiceOverTap.prepares.count == 1,
-              "direct input still prepares the mute before taking its keys")
 
         let noSound = freshApp()
         noSound.finishActivation(1)

@@ -188,7 +188,7 @@ public enum InputManager {
         // buffer): "Higgs", Escape, then "en." was echoed as "Higgsen".
         let endsWord = !typing && gesture.keyName != "backspace"
         let saysWord = ["enter", "numpadEnter", "tab"].contains(gesture.keyName) && gesture.modifiers.isEmpty
-        SayAll.keyArrivedDuringSayAll.value = SayAll.localReaderIsRunning
+        SayAll.keyArrivedDuringSayAll.value = SayAll.isRunning
         // Set by the lookup below, which runs before this block does (17 Nov 2026).
         let sparesSpeech = Locked(false)
         DispatchQueue.main.async {

@@ -38,8 +38,6 @@ public enum TypingEcho: Int, Codable, CaseIterable {
 
 public struct Config: Codable {
     public struct Speech: Codable {
-        /// Use VoiceOver for TurnOver's announcements when VoiceOver is available.
-        public var useVoiceOver = false
         /// Reed for an English Mac; elsewhere the system language's own voice (code review, 16 Oct 2026, item 33).
         public var voice = Speech.defaultVoice
         /// Which language TurnOver's Siri entry asks Read & Speak to render, even while another voice is in use.
@@ -120,10 +118,9 @@ public struct Config: Codable {
         }
         public init() {}
         // Each field falls back to its default, so a setting added later never resets the voice and rate.
-        enum Keys: String, CodingKey { case useVoiceOver, voice, siriPreference, siriImportNeedsChoice, rate, symbolLevel, sayCapForCapitals, volume, autoLanguageSwitching, languageVoices, languageRates, outputDevice, capitalPitch, deletedPitch, ducking, pitch, rotorVoices, bass, middle, treble, voiceTunings }
+        enum Keys: String, CodingKey { case voice, siriPreference, siriImportNeedsChoice, rate, symbolLevel, sayCapForCapitals, volume, autoLanguageSwitching, languageVoices, languageRates, outputDevice, capitalPitch, deletedPitch, ducking, pitch, rotorVoices, bass, middle, treble, voiceTunings }
         public init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: Keys.self)
-            useVoiceOver = (try? c.decodeIfPresent(Bool.self, forKey: .useVoiceOver)) ?? useVoiceOver
             voice = (try? c.decodeIfPresent(String.self, forKey: .voice)) ?? voice
             if let id = try? c.decodeIfPresent(String.self, forKey: .siriPreference),
                AssistiveVoice.selectionID(id) == AssistiveVoice.id {
@@ -153,7 +150,6 @@ public struct Config: Codable {
         }
         public func encode(to encoder: Encoder) throws {
             var c = encoder.container(keyedBy: Keys.self)
-            try c.encode(useVoiceOver, forKey: .useVoiceOver)
             try c.encode(voice, forKey: .voice); try c.encode(rate, forKey: .rate); try c.encode(symbolLevel, forKey: .symbolLevel)
             try c.encodeIfPresent(siriPreference, forKey: .siriPreference)
             if siriImportNeedsChoice { try c.encode(siriImportNeedsChoice, forKey: .siriImportNeedsChoice) }

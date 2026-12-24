@@ -296,7 +296,7 @@ final class PracticeWindow: NSWindow, NSWindowDelegate, NSTableViewDataSource, N
         settings.isHidden = displayedSetup == nil
         settings.title = displayedSetup?.title ?? ""
         if practice.step == .menuList {
-            menuRows = TurnOverMenu.shared.rootItems(simpleReader: SettingsBridge.simpleReader, practice: true)
+            menuRows = TurnOverMenu.shared.rootItems(practice: true)
             rows = menuRows.map(\.title)
         } else if practice.step == .layerList {
             rows = MenuAnywhere.layerItems().map(\.title)
@@ -357,12 +357,10 @@ final class PracticeWindow: NSWindow, NSWindowDelegate, NSTableViewDataSource, N
 
 extension PracticeWindow {
     private enum Setup {
-        case access, input, scripting, unknown, voices
+        case access, input
         var title: String {
             switch self {
             case .access, .input: String(localized: "Open System Settings", comment: "Open the missing privacy permission")
-            case .scripting, .unknown: String(localized: "Open VoiceOver Utility", comment: "Check General in VoiceOver Utility")
-            case .voices: String(localized: "Open VoiceOver Voice Settings", comment: "Open VoiceOver voice settings")
             }
         }
     }
@@ -371,9 +369,7 @@ extension PracticeWindow {
         guard practice.step == .finished else { return nil }
         if !AXIsProcessTrusted() { return .access }
         if !InputAccess.granted { return .input }
-        guard Coexist.on, config.speech.useVoiceOver else { return nil }
-        guard let enabled = VoiceOverSettings.appleScriptEnabled() else { return .unknown }
-        return enabled ? .voices : .scripting
+        return nil
     }
 
     @objc private func openSettings() {
@@ -388,10 +384,6 @@ extension PracticeWindow {
                 _ = InputAccess.askOnce()
             }
             if let url = pane.settingsURL, NSWorkspace.shared.open(url) { return }
-        case .scripting, .unknown:
-            if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: VoiceOverSettings.utilityBundleID),
-               NSWorkspace.shared.open(url) { return }
-        case .voices: VoiceOverSettings.openVoiceSettings(); return
         }
         leftForSetup = false
         say(String(localized: "Settings couldn’t open. You can try again or choose Done.", comment: "Practice setup recovery"))
@@ -401,20 +393,12 @@ extension PracticeWindow {
     private func pageForStep(setup: Setup?, afterSound: Bool) -> Page {
         let explore = String(localized: "Explore the menu", comment: "Practise the menu without the chord")
         let next = String(localized: "Continue", comment: "Leave a practice list")
-        let direct = SettingsBridge.simpleReader
         switch practice.step {
         case .menu:
             return (String(localized: "1 of 4. The TurnOver menu", comment: "First practice task"),
                     String(localized: "Welcome to TurnOver. Let’s try four shortcuts. While you’re in this window, your reader stays on and your settings stay as they are.\nHold down Command and Control and tap M to open the menu.\nPress Command R to hear that again, or Escape to skip the tour.", comment: "Practice introduction"), explore)
         case .menuList:
-            let tour: String
-            if direct, Edition.includesPlugins {
-                tour = String(localized: "Choose which apps TurnOver reads, explore Plugins, or send feedback under Tools. You’ll find the guide under Help.", comment: "Streamlined practice menu")
-            } else if direct {
-                tour = String(localized: "Choose which apps TurnOver reads, send feedback under Tools or find the guide under Help.", comment: "Practice menu without plugins")
-            } else {
-                tour = String(localized: "You’ll find Settings and Keys first, then Tools for feedback and Help for the guide.", comment: "Practice menu for older setups")
-            }
+            let tour = String(localized: "You’ll find Settings and Keys first, then Tools for feedback and Help for the guide.", comment: "Practice menu for older setups")
             let keys = String(localized: "Have a poke around with Up and Down. Right opens a submenu and Left takes you back. Press Escape when you’re done.", comment: "Explore a read-only menu")
             return (String(localized: "TurnOver menu", comment: "Menu preview"),
                     String(localized: "This is the TurnOver menu.", comment: "Menu introduction") + " " + tour + "\n" + keys, next)
@@ -458,17 +442,10 @@ extension PracticeWindow {
                 details = String(localized: "Let’s give TurnOver access to your apps. Tab to Open System Settings and press Space. Under Privacy and Security, open \(accessName) and turn on TurnOver.", comment: "Missing Accessibility access") + "\n" + returnHere
             case .input:
                 details = String(localized: "TurnOver needs Input Monitoring to hear your keys. Tab to Open System Settings and press Space. Under Privacy and Security, open Input Monitoring and turn on TurnOver.", comment: "Missing keyboard permission") + "\n" + returnHere
-            case .scripting, .unknown:
-                let reason = setup == .unknown
-                    ? String(localized: "TurnOver couldn’t check your VoiceOver settings. If AppleScript is already on, choose Done.", comment: "VoiceOver settings could not be read")
-                    : String(localized: "To use your VoiceOver voice, TurnOver needs permission to speak through VoiceOver.", comment: "VoiceOver scripting preference is off")
-                details = reason + "\n" + String(localized: "Tab to Open VoiceOver Utility and press Space. In General, turn on Allow VoiceOver to be controlled with AppleScript.", comment: "How to enable VoiceOver scripting") + "\n" + returnHere
-            case .voices:
-                details = String(localized: "VoiceOver handles speech and braille. To choose a voice or try Detect languages, open VoiceOver Utility and choose Speech, then Voices. You can get there from Tools in the TurnOver menu.", comment: "Where to adjust voice and language detection") + "\n" + returnHere
             case nil:
                 details = String(localized: "You can keep your current voice. To bring over your VoiceOver settings, choose Tools, then Copy VoiceOver settings.", comment: "Existing independent speech setup")
             }
-            let ready = setup == .voices || setup == nil
+            let ready = setup == nil
             let finish = ready ? String(localized: "Press Return to finish.", comment: "Finish practice")
                 : String(localized: "To finish for now, press Return.", comment: "Leave permissions for later")
             return (String(localized: "Your TurnOver setup", comment: "End of practice"),

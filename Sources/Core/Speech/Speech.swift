@@ -52,42 +52,17 @@ public enum Speech {
     /// corrected, was said, so the correction isn't announced again).
     public private(set) static var lastTypedWordSpoken: String?
 
-    // Starting AX observation synchronously reads the window and focus before
-    // keyboard ownership is confirmed. Keep those announcements for this activation only.
-    private static var activationSpeech: [(Bool) -> Void]?
-    package static func beginActivationSpeech() {
-        finishActivationSpeech(deliver: false)
-        activationSpeech = []
-    }
-
-    package static func finishActivationSpeech(deliver: Bool) {
-        let held = activationSpeech
-        activationSpeech = nil
-        held?.forEach { $0(deliver) }
-    }
-
-    private static func cancelActivationSpeech() {
-        let held = activationSpeech
-        activationSpeech?.removeAll()
-        held?.forEach { $0(false) }
-    }
-
     // MARK: - Primitives
 
     /// Stop now (NVDA: cancelSpeech). Every gesture does this before its script runs.
     public static func cancel(explicit: Bool = false) {
         ModeAnnouncement.cancelled(explicit: explicit)
-        cancelActivationSpeech()
-        cancelVoiceOverOutput?()
-        voiceOverSession?.cancelWaiting()
         player?.cancel()
     }
 
     /// Control alone: pause speech, or carry on if it is paused (VoiceOver's way). Say All waits with it.
     public static func togglePause() {
         if player?.isPaused != true { ModeAnnouncement.cancelled(explicit: true) }
-        cancelActivationSpeech()
-        cancelVoiceOverOutput?()
         guard let p = player else { return }
         if p.isPaused { p.resume() } else if p.isBusy { p.pause() }
     }
@@ -114,20 +89,6 @@ public enum Speech {
     static var hasPendingOutput: Bool { !outputSubmissions.isEmpty }
     package static var voiceOverEnabledForOutput: () -> Bool = { NSWorkspace.shared.isVoiceOverEnabled }
     package static var coexistingForOutput: () -> Bool = { Coexist.on }
-    /// Installed by the app while VoiceOver handles output.
-    package static var voiceOverSession: VoiceOverSpeechSession?
-    package static var voiceOverOutput: ((String, String?, (@Sendable (Bool) -> Void)?) -> Bool)?
-    package static var cancelVoiceOverOutput: (() -> Void)?
-    package static var usesVoiceOverVoice: Bool { config.speech.useVoiceOver && coexistingForOutput() }
-
-    /// Only give up an announcement entirely when native speech is audible in this app.
-    package static var voiceOverReady: Bool {
-        guard let session = voiceOverSession, session.keyboardReady, voiceOverOutput != nil,
-              Core.turnOverReads, coexistingForOutput(), !voiceOverGoneForOutput, voiceOverEnabledForOutput()
-        else { return false }
-        return session.app == VoiceOverSpeak.frontPid()
-    }
-
     /// macOS's flag says VoiceOver is on, but VoiceOver has gone (VoiceOverGoneWatch decided it): the flag no longer
     /// keeps TurnOver quiet, or nobody speaks at all, the recovery's own words included (Codex's review, 18 Nov 2026).
     public static var voiceOverGoneForOutput = false
@@ -142,50 +103,28 @@ public enum Speech {
 
     enum OutputRoute { case reading, message, turnOverMessage, unlockWarning }
 
-    // VoiceOver accepts a whole announcement. Keep pieces that depend on ordered playback or their own voices on the player.
     static func enqueue(_ text: String, language: String? = nil, route: OutputRoute = .reading,
-                        allowVoiceOverOutput: Bool = true,
                         onStart: (@Sendable () -> Void)? = nil, completion: (@Sendable (Bool) -> Void)? = nil) {
         let coexisting = coexistingForOutput()
-        let onlyVoiceOver = config.speech.useVoiceOver && coexisting
         // Gone VoiceOver has no voice to take the message, and a TurnOver that is taking over is about to mute it (10 Dec 2026).
         let voiceOverLeads = coexisting && !Core.turnOverReads && !voiceOverGoneForOutput
-            && (onlyVoiceOver || route == .reading || route == .message)
-        // Send one announcement to VoiceOver. Splitting by pitch or language forces the
-        // individual pieces through the local player, even for a single deleted capital.
+            && (route == .reading || route == .message)
         let redacted = isPrivateNow
         if redacted {
             lastPhraseIsPrivate = true
             lastRaw = ""; lastSpoken = ""; rawPending = false
         }
-        let permitsRedactedSpeech = redactedAnnouncement && API.focusObject?.role != .passwordEdit
-        // Source tags support cancellation on both outputs. Only timed reading needs a playback callback.
-        let localReason: String? = {
-            if !onlyVoiceOver, route == .unlockWarning || route == .turnOverMessage { return "explicit fallback" }
-            if privateNext || (redacted && !permitsRedactedSpeech) { return "protected content" }
-            if readingNow || onStart != nil || (route == .reading && completion != nil) { return "timed reading" }
-            if !onlyVoiceOver && !allowVoiceOverOutput { return "split utterance" }
-            if !coexisting || voiceOverLeads { return "reader ownership" }
-            if voiceOverGoneForOutput || voiceOverOutput == nil { return "no VoiceOver session" }
-            if !voiceOverEnabledForOutput() { return "VoiceOver disabled" }
-            return nil
-        }()
-        let useNativeSpeech = localReason == nil
-        // Even before the session is ready, preserve a whole line for VoiceOver's
-        // Detect Languages. Local voice preferences could split it at activation (14 Dec 2026).
-        let canSplitForLocalVoices = !onlyVoiceOver && !voiceOverLeads && !useNativeSpeech
         if text.contains(capitalMark) {
             // Raised only when the capital is the whole utterance; inside longer speech ("word A") the mark just goes.
             let plain = text.replacingOccurrences(of: capitalMark, with: "")
             if text.hasPrefix(capitalMark), !plain.contains(capitalMark), cleaned(plain).count <= 6 {
                 pitchNext = capitalPitch(pending: pitchNext, percent: config.speech.capitalPitch)
             }
-            return enqueue(plain, language: language, route: route, allowVoiceOverOutput: allowVoiceOverOutput,
-                           onStart: onStart, completion: completion)
+            return enqueue(plain, language: language, route: route, onStart: onStart, completion: completion)
         }
         if text.contains("\u{F8F0}") {
             // In another language's voice: TurnOver's words in the reader's voice, the text in the language's.
-            if canSplitForLocalVoices, Languages.voice(for: language) != nil {
+            if !voiceOverLeads, Languages.voice(for: language) != nil {
                 var parts: [(String, Bool)] = []
                 var cur = "", inUI = false
                 for ch in text {
@@ -197,29 +136,26 @@ public enum Speech {
                 }
                 if !cur.trimmingCharacters(in: .whitespaces).isEmpty { parts.append((cur, inUI)) }
                 for (i, (t, isUI)) in parts.enumerated() {
-                    enqueue(t, language: isUI ? nil : language, route: route, allowVoiceOverOutput: false,
-                            onStart: i == 0 ? onStart : nil, completion: i == parts.count - 1 ? completion : nil)
+                    enqueue(t, language: isUI ? nil : language, route: route, onStart: i == 0 ? onStart : nil, completion: i == parts.count - 1 ? completion : nil)
                 }
                 if parts.isEmpty { completion?(true) }
                 return
             }
             return enqueue(text.replacingOccurrences(of: "\u{F8F0}", with: "").replacingOccurrences(of: "\u{F8F1}", with: ""),
-                           language: language, route: route, allowVoiceOverOutput: allowVoiceOverOutput,
-                           onStart: onStart, completion: completion)
+                           language: language, route: route, onStart: onStart, completion: completion)
         }
         // Unmarked text with no language given (a Word table cell, an object's name, a chat row): a piece in another
         // script goes to that language's voice, the rest stays in the reader's. Arabic cells in Word were silent
         // under an English voice (a tester, 12 Oct 2026). Only where letters beyond Latin appear.
-        // VoiceOver takes a whole message in one submission (10 Dec 2026).
-        if canSplitForLocalVoices, language == nil || Languages.voice(for: language) == nil, !splittingLanguages, config.speech.autoLanguageSwitching,
+        // VoiceOver, where it leads, takes a whole message in one submission (10 Dec 2026).
+        if !voiceOverLeads, language == nil || Languages.voice(for: language) == nil, !splittingLanguages, config.speech.autoLanguageSwitching,
            text.unicodeScalars.contains(where: { $0.value > 0x024F && CharacterSet.letters.contains($0) }) {
             let pieces = Languages.splitByLanguage(text)
             if pieces.contains(where: { $0.language != nil }) {
                 splittingLanguages = true
                 defer { splittingLanguages = false }
                 for (i, piece) in pieces.enumerated() {
-                    enqueue(piece.text, language: piece.language ?? language, route: route, allowVoiceOverOutput: false,
-                            onStart: i == 0 ? onStart : nil, completion: i == pieces.count - 1 ? completion : nil)
+                    enqueue(piece.text, language: piece.language ?? language, route: route, onStart: i == 0 ? onStart : nil, completion: i == pieces.count - 1 ? completion : nil)
                 }
                 return
             }
@@ -259,12 +195,10 @@ public enum Speech {
         guard !s.isEmpty else { onStart?(); completion?(true); return }
         let submission = UUID()
         outputSubmissions.insert(submission)
-        let session = voiceOverSession
-        let finished: @Sendable (Bool) -> Void = { [weak session] done in
+        let finished: @Sendable (Bool) -> Void = { done in
             // Preserve the caller's speech-queue completion contract; only admission bookkeeping returns to main.
             completion?(done)
             onMain {
-                session?.playerFinished(submission)
                 outputSubmissions.remove(submission)
                 ModeAnnouncement.outputFinished()
                 if outputSubmissions.isEmpty { Hints.speechEnded() }
@@ -279,52 +213,24 @@ public enum Speech {
         // spoken"; anything else (an object: "alert, dialog") is copied as spoken.
         if rawPending { rawPending = false } else { lastRaw = "" }
         echoOnly = false
-        let voice = onlyVoiceOver ? nil : Languages.voice(for: language)
+        let voice = Languages.voice(for: language)
         if redacted { Log.io("say: (private, \(s.count) characters)") }
         else if Self.logsWords { Log.io("say\(voice != nil ? " [\(language ?? "")]" : ""): \(s.prefix(160))") }
         else { Log.io("say\(voice != nil ? " [\(language ?? "")]" : ""): [\(s.count) characters]") }
         if !redacted { history.value.append((Date(), s)); if history.value.count > 3000 { history.value.removeFirst(500) } }
         if let pitch { Log.io(Self.pitchLogLine(pitch)) }
-        if useNativeSpeech, voiceOverOutput?(s, sourceNext, completion != nil ? finished : nil) == true {
-            if completion == nil { finished(true) }
-            return
-        }
         // Kokoro (the maintainer's Mac): say all, or everything, in a natural voice; another language keeps its own voice, and
         // a capital said higher keeps the Mac voice (Kokoro has no pitch).
         // Private speech (a copied password, a two-factor code, what is typed) only to a helper signed by TurnOver's own
         // developer: otherwise the Mac's own voice says it.
-        let kokoro: String? = !onlyVoiceOver && !redactedAnnouncement && voice == nil && pitch == nil
+        let kokoro: String? = !redactedAnnouncement && voice == nil && pitch == nil
             && (!privateNext || KokoroVoice.helperTrusted.value) && KokoroVoice.wanted(reading: readingNow)
             ? "external:" + KokoroVoice.voice : nil
         // No player (the plugin tool and the tests start no speech): nothing to say it with (a plugin list crashed
         // here, 13 Oct 2026).
-        let output = player
-        let source = sourceNext, rate = voice == nil ? nil : Languages.rate(for: language)
-        func submit(_ permitted: Bool) {
-            guard permitted, let output, output === player else { finished(false); return }
-            if config.speech.useVoiceOver {
-                Log.io("speech: local output (\(localReason ?? "VoiceOver declined"))")
-            }
-            output.speak(s, interrupt: false, voice: kokoro ?? voice, rate: rate, pitch: pitch,
-                         source: source, onStart: onStart, completion: finished)
-        }
-        if activationSpeech != nil, session == nil, voiceOverOutput == nil, !redacted,
-           source == nil, (allowVoiceOverOutput || onlyVoiceOver), !readingNow, onStart == nil, completion == nil,
-           onlyVoiceOver || route == .reading || route == .message {
-            activationSpeech?.append { deliver in
-                guard deliver else { finished(false); return }
-                if voiceOverOutput?(s, nil, nil) == true { finished(true) }
-                else if !onlyVoiceOver && voiceOverSession == nil { submit(true) }
-                else { finished(false) } // The session no longer owns this application.
-            }
-            return
-        }
-        // VoiceOver keeps ownership of speech when selected. Protected text stays out of
-        // Apple events, and a failed delivery cannot silently switch synthesizers.
-        guard !onlyVoiceOver else { finished(false); return }
-        guard output != nil else { finished(false); return }
-        if let session { session.play(id: submission, source: source, submit: submit) }
-        else { submit(true) }
+        guard let player else { finished(false); return }
+        player.speak(s, interrupt: false, voice: kokoro ?? voice, rate: voice == nil ? nil : Languages.rate(for: language), pitch: pitch,
+                     source: sourceNext, onStart: onStart, completion: finished)
     }
     private static var pitchNext: Float?
     /// The log line for an utterance with its own pitch: lowered (a deleted character or word), raised (a capital), or just changed.
@@ -353,8 +259,6 @@ public enum Speech {
     public static func asSource(_ source: String, _ speak: () -> Void) { sourceNext = source; speak(); sourceNext = nil }
     /// Stop only the speech `asSource` tagged, leaving notifications, focus changes and typing echo alone.
     public static func cancel(source: String) {
-        voiceOverSession?.cancel(source: source)
-        voiceOverSession?.cancelWaiting(source: source)
         player?.cancel(source: source)
     }
     public static func speakPrivate(_ text: String) { asPrivate { speakText(text) } }
@@ -366,8 +270,7 @@ public enum Speech {
         speak()
     }
 
-    /// Redacted screen announcements may go to the selected local VoiceOver session.
-    /// Keep the text out of feedback history, plugins and the external renderer.
+    /// The text of an announcement from the screen, kept out of feedback history, plugins and the external renderer.
     package static func asRedactedAnnouncement(source: String? = nil, _ speak: () -> Void) {
         let previous = redactedAnnouncement
         redactedAnnouncement = true
@@ -433,16 +336,10 @@ public enum Speech {
         speakMessage(text, completion: nil)
     }
 
-    /// VoiceOver confirms acceptance. The local player confirms playback completion.
+    /// The completion comes when the message has been played, or could not be.
     package static func speakMessage(_ text: String,
                                      completion: (@Sendable (Bool) -> Void)?) {
         speakMessage(text, route: .message, completion: completion)
-    }
-
-    /// The status item must announce itself even when TurnOver has stepped back.
-    package static func speakMenuMessage(_ text: String) {
-        if config.speech.useVoiceOver && coexistingForOutput() { speakMessage(text) }
-        else { speakMessageInTurnOverVoice(text) }
     }
 
     /// For announcements that need TurnOver's voice even when it has stepped back (10 Dec 2026).
@@ -542,8 +439,8 @@ public enum Speech {
     public static func speakSpelling(_ text: String) {
         guard !text.isEmpty else { enqueue(Phrases.blank); return }
         // With capitals raised, each character is its own utterance, so each capital can have its pitch.
-        if voiceOverOutput == nil, config.speech.capitalPitch > 0, text.contains(where: \.isUppercase) {
-            for c in text.prefix(spellingLimit) { enqueue(Symbols.name(of: c), allowVoiceOverOutput: false) }
+        if config.speech.capitalPitch > 0, text.contains(where: \.isUppercase) {
+            for c in text.prefix(spellingLimit) { enqueue(Symbols.name(of: c)) }
             return
         }
         enqueue(spellingText(text, sayCap: config.speech.sayCapForCapitals))
@@ -868,20 +765,18 @@ public enum Speech {
     public static func speakTextInfo(_ info: TextInfo, unit: TextUnit? = nil, reason: OutputReason, onStart: (@Sendable () -> Void)? = nil, completion: (@Sendable (Bool) -> Void)? = nil) {
         rememberRaw(info.text)
         let language: String?
-        if usesVoiceOverVoice { language = nil }
-        else if unit == .character { language = Languages.forCharacter(info.text, marked: info.language(at: info.start)) }
+        if unit == .character { language = Languages.forCharacter(info.text, marked: info.language(at: info.start)) }
         else { language = info.language() }
         let speech = textInfoSpeech(info, unit: unit, reason: reason)
         // A character in another language: "spelling error" in the interface's voice, the letter in its own (the
         // Arabic voice said the English words; a tester, 12 Oct 2026).
-        if voiceOverOutput == nil, unit == .character, language != nil, !characterPrefix.isEmpty, speech.hasPrefix(characterPrefix + " ") {
-            enqueue(characterPrefix, language: nil, allowVoiceOverOutput: false)
-            enqueue(String(speech.dropFirst(characterPrefix.count + 1)), language: language, allowVoiceOverOutput: false,
+        if unit == .character, language != nil, !characterPrefix.isEmpty, speech.hasPrefix(characterPrefix + " ") {
+            enqueue(characterPrefix, language: nil)
+            enqueue(String(speech.dropFirst(characterPrefix.count + 1)), language: language,
                     onStart: onStart, completion: completion)
             return
         }
-        enqueue(speech, language: language,
-                allowVoiceOverOutput: reason != .sayAll, onStart: onStart, completion: completion)
+        enqueue(speech, language: language, onStart: onStart, completion: completion)
     }
     /// What the last character's speech began with (its formatting), so it can be said apart from the letter.
     private static var sayAllTones: [() -> Void] = []
@@ -1053,9 +948,6 @@ public enum Speech {
     /// The echo of typing is spoken as private: the log keeps only its length and the history a feedback report
     /// carries leaves it out, so what was typed never reaches a report (a contributor reading the code, 20 Oct 2026).
     private static func echo(_ text: String) {
-        // VoiceOver already saw the physical key. Never forward typed text to it, or play
-        // a second echo over its own. Preserve word tracking for autocorrection above.
-        if voiceOverSession != nil, !voiceOverGoneForOutput, voiceOverEnabledForOutput() { return }
         asPrivate { echoSpeech(text) }
     }
     private static func echoSpeech(_ text: String) {
@@ -1063,7 +955,7 @@ public enum Speech {
         // A typed letter or short word in another script (Arabic in Safari, Brave, TextEdit) in that script's voice:
         // too short for the language guess, so silent under an English voice (a tester, ; wishlist 7).
         let letters = text.unicodeScalars.filter { CharacterSet.letters.contains($0) }
-        if !usesVoiceOverVoice, let first = letters.first, letters.allSatisfy({ $0.value > 0x024F }),
+        if let first = letters.first, letters.allSatisfy({ $0.value > 0x024F }),
            let lang = Languages.forCharacter(String(Character(first)), marked: nil) {
             enqueue(text, language: lang)
             echoOnly = wasEcho

@@ -2,8 +2,8 @@ TurnOver: the guide
 
 HOW TO USE TURNOVER
 
-On a new setup with macOS 14.2 or later, VoiceOver speaks and handles braille. TurnOver adds navigation in selected apps.
-Your VoiceOver voice stays with you as you move between apps. Existing setups can keep their earlier reader and keyboard choices.
+TurnOver is a screen reader for the Mac that works beside VoiceOver. It reads your apps with its own voice and the keys you
+already know. On a new setup with macOS 14.2 or later VoiceOver stays on for the apps you leave to it, and keeps your braille display.
 
 This page is the short tour. Each section links to the guide that goes into detail.
 
@@ -22,12 +22,12 @@ If VoiceOver reads an app better for you, it can keep that app while TurnOver re
 Command Control Slash: VoiceOver takes it over, and TurnOver remembers your choice. The same key gives it back
 to TurnOver.
 
-Choose Apps TurnOver reads in the TurnOver menu to review your choices.
-On older setups, look under Tools. See TurnOver and VoiceOver.
+To review your choices, open the TurnOver menu and choose Tools, then Apps TurnOver reads.
+See TurnOver and VoiceOver.
 
 Choose your keys
 
-VoiceOver keys are built in. Find NVDA Keys and JAWS Keys under Plugins, then Plugin library.
+VoiceOver keys are built in. Find NVDA Keys and JAWS Keys in the TurnOver menu under Tools, Plugins, then Plugin library.
 See Keyboard styles for how to install one. Press Command Control Comma, then V to return to VoiceOver keys.
 
 - VoiceOver keys (the Mac style). Every key. VO is Control and Option together (or Caps
@@ -85,13 +85,12 @@ Installing
 2. Turn TurnOver on in System Settings, Privacy and Security, under Accessibility (called Device Control and
    Data Access on macOS 27) and under Input Monitoring. macOS asks for the first; if it doesn't ask for the
    second, TurnOver tells you where it is.
-3. To use VoiceOver speech, open VoiceOver Utility, choose General and enable Allow VoiceOver to be controlled with AppleScript if it is off.
 
 Starting and stopping
 
-- Command Control Period turns TurnOver on or off. VoiceOver stays on when it provides speech.
+- Command Control Period turns TurnOver on or off. With TurnOver off, VoiceOver reads as usual.
 - Command Control Slash changes who navigates the current app.
-- To open TurnOver at login, press Command Control M, choose Tools, then turn on Open TurnOver at login. On older setups, choose Settings, then General.
+- To open TurnOver at login, press Command Control M, choose Settings, then General.
 
 The first five minutes
 
@@ -100,9 +99,9 @@ TurnOver offers the same four exercises the first time you open this version, wh
 1. In Safari, try moving between headings. Press Command Control Slash to compare navigation with VoiceOver alone.
 2. With VoiceOver keys, press VO K to try keyboard help.
 3. Press Command Control M to open the TurnOver menu.
-4. Choose Apps TurnOver reads to review which apps use TurnOver.
-5. For VoiceOver’s voice settings, choose Tools, then Open VoiceOver Voice Settings.
-6. To adapt an app, choose Plugins in the TurnOver menu. On older setups, look under Tools.
+4. Choose Tools, then Apps TurnOver reads to review which apps use TurnOver.
+5. To choose TurnOver’s voice, choose Settings, then Speech. To bring over your VoiceOver settings, choose Tools, then Copy VoiceOver settings.
+6. To adapt an app, choose Tools, then Plugins.
 
 Updates
 
@@ -118,7 +117,7 @@ The letters
 
   Letter: What it does
   M: The TurnOver menu
-  S: Apps TurnOver reads, or the Settings window on older setups
+  S: The Settings window
   T: Switches the app in front between TurnOver and VoiceOver, and remembers it (also straight away: Command Control Slash)
   D: Direct: every key goes straight to the app in front and neither TurnOver nor VoiceOver says anything there, for a game or app that speaks for itself. Command shortcuts (Command Tab, Command Q) still work. D again to leave; remembered
   A: Who reads: TurnOver in its apps, TurnOver everywhere, or VoiceOver everywhere
@@ -152,17 +151,17 @@ A single press turns TurnOver off or on everywhere. A small helper called TurnOv
 The TurnOver menu
 
 - This app controls who reads the app in front and lists that app’s commands.
-- Apps TurnOver reads chooses which apps use TurnOver. On older setups, look for Settings and the app list under Tools.
-- Plugins opens the library and the controls for installed plugins.
-- Tools opens VoiceOver’s voice settings, lets you choose a keyboard layout and controls whether TurnOver opens at login. Send feedback and force quit are also here. Older setups have Copy VoiceOver settings here and a separate Keys menu.
-- Help opens the guides and includes About TurnOver, updates, and Privacy and permissions on setups that use VoiceOver speech and switch readers by app.
+- Settings opens the Settings window: every setting, in sections down the side.
+- Keys lists every shortcut, turns on keyboard help, and has the keyboard layout and your own keys.
+- Tools has the apps TurnOver reads, Copy VoiceOver settings, Send feedback, Force quit, Plugins and braille.
+- Help opens the guides and includes About TurnOver and updates.
 
 In the menu, Right or Return opens a submenu or changes a setting; on a number (rate, volume) Left turns it down.
 Settings that restart TurnOver change only with Return.
 
 Sounds
 
-On older setups that have the Settings window, Sounds includes Whose sounds and lets you add sounds of your own.
+In the Settings window, Sounds includes Whose sounds and lets you add sounds of your own.
 
 A sound set is a folder with one audio file for each thing TurnOver can sound, such as a boundary, pressing an item, a menu opening or a page finishing loading. The file's name, without its ending, says which event it is for, for example `boundary.wav`. Wav, aiff, aif, caf, m4a and mp3 files all work.
 
@@ -267,22 +266,21 @@ New output is read as it arrives; your own typing isn't read twice. TurnOver Up 
 
 Steam
 
-On setups with a Settings window, you can turn on Read Steam’s Big Picture in Other apps’ speech, then choose
+In the Settings window, you can turn on Read Steam’s Big Picture in Other apps’ speech, then choose
 Restart Steam. Reading Big Picture opens a debugging port while Steam runs, which other programs on your Mac
-could use. If you already enabled it and now use VoiceOver speech with per-app switching, open the TurnOver menu and
-choose Help, then Privacy and permissions to turn it off and restart Steam. Games that request speech through
+could use. Turn it off in the same place. Games that request speech through
 TurnOver can speak without the debugging port.
 
 
 KEYBOARD STYLES
 
 VoiceOver keys are built in. TurnOver works with laptop and full-size keyboards and keeps your current choice when you update.
-To use a number pad, open Tools in the TurnOver menu and set Keyboard layout to Full-size. On older setups, look under Keys. This choice is available with every style.
+To use a number pad, open Keys in the TurnOver menu and set Keyboard layout to Full-size. This choice is available with every style.
 
 To try another set of keys, you can install either plugin offline.
 
 1. Press Command Control M.
-2. Choose Plugins. On older setups, find it under Tools.
+2. Choose Tools, then Plugins.
 3. Choose Plugin library.
 4. Choose NVDA Keys or JAWS Keys.
 5. Choose Install for that plugin. Your current keys still work.
@@ -338,25 +336,17 @@ In every style
 - TurnOver's own commands behind Command Control Comma never change with the style.
 - Keyboard help says what any key does without doing it. Press VO K with VoiceOver keys or Caps Lock 1 with NVDA or JAWS keys.
 - Command Control Comma, then Slash, lists every key that works where you are.
-- Saved custom keys work in every style. In the TurnOver menu, Tools, then My own keys lets you change or remove them if you have any. On older setups, look under Keys.
+- Saved custom keys work in every style. In the TurnOver menu, Keys, then My own keys lets you change or remove them.
 
 
 TURNOVER AND VOICEOVER
 
-When VoiceOver speaks
+TurnOver and VoiceOver can share the Mac, each with its own voice, or TurnOver can be the only reader while it is on.
+On a new setup from macOS 14.2 they share it: this is CoExist, described below. Turn it off or on in Settings, Screen reader behaviour.
 
-On a new setup from macOS 14.2, VoiceOver stays on. Press Command Control M and choose Apps TurnOver reads to choose where TurnOver adds navigation.
-Switch an app off there to give it back to VoiceOver. Command Control Slash does the same thing in the current app.
-To choose a voice, open the TurnOver menu, then choose Tools and Open VoiceOver Voice Settings. VoiceOver Utility also has Detect Languages. TurnOver sends plain text to VoiceOver, so a page’s language
-tag cannot force a voice change. Short words and mixed languages can sound different from reading with VoiceOver alone.
+If you lose speech, press Command Control Period to turn TurnOver off. If VoiceOver is off, start it with Command F5.
 
-For continuous reading in Safari, TurnOver sends text from the browse position. In other apps VoiceOver starts
-at its own cursor. Press Control to stop. A braille display follows VoiceOver and may differ from TurnOver’s review position.
-
-If you lose speech, press Command Control Period to quit TurnOver. If VoiceOver is off, start it with Command F5.
-Check that VoiceOver can speak on its own before restarting TurnOver.
-
-Earlier setups with separate speech
+With CoExist off
 
 - Command Control Period turns TurnOver off and on, from anywhere. TurnOver turns VoiceOver off as it starts and
   back on as it quits, so you are never without speech.
@@ -370,9 +360,9 @@ Keeping some apps with VoiceOver
 
 If VoiceOver reads an app better for you, it can keep that app while TurnOver reads the rest. In the app, press
 Command Control Slash: VoiceOver takes it over, and TurnOver remembers your choice next time. The same key gives
-it back to TurnOver. On older setups, the first press turns on Readers per app. You can turn it off again under Settings, Screen reader behaviour.
+it back to TurnOver. With CoExist off, the first press turns on Readers per app. You can turn it off again under Settings, Screen reader behaviour.
 
-On older setups, the app list is under Tools. With Readers per app on, press Command Control Comma, then A to cycle through TurnOver in its apps, TurnOver everywhere, and VoiceOver everywhere.
+The app list is under Tools in the TurnOver menu. With Readers per app on, press Command Control Comma, then A to cycle through TurnOver in its apps, TurnOver everywhere, and VoiceOver everywhere.
 
 The swap
 
@@ -380,10 +370,10 @@ Settings, Screen reader behaviour, TurnOver and VoiceOver swap is on unless you 
 on as the other goes off. Off, each has its own switch and neither turns the other on or off, which is for VoiceOver
 reading inside a virtual machine such as Parallels. Either way, while VoiceOver is on, TurnOver is quiet.
 
-CoExist with TurnOver’s own voice
+CoExist
 
-Older settings can keep both readers running with separate voices. In that mode, TurnOver needs permission to quiet
-VoiceOver in the apps it reads. Standard VoiceOver speech skips this step. Direct Input can still need audio access.
+With CoExist on, both readers keep running, each with its own voice. TurnOver needs permission to quiet
+VoiceOver in the apps it reads. In every other app VoiceOver speaks as it always does.
 
 Braille
 
@@ -401,11 +391,11 @@ for audio permission while VoiceOver is muted, you may hear nothing.
 
 The TurnOver menu
 
-Where VoiceOver reads, press Command Control M to open TurnOver’s menu. Press Command Control Comma, then S for Apps TurnOver reads or, on earlier setups with separate speech, the Settings window. Press Command Control Comma, then Down Arrow to browse the commands. TurnOver hands control back when the menu closes.
+Where VoiceOver reads, press Command Control M to open TurnOver’s menu. Press Command Control Comma, then S for the Settings window. Press Command Control Comma, then Down Arrow to browse the commands. TurnOver hands control back when the menu closes.
 
 NVDA and JAWS keys where VoiceOver reads
 
-On setups with the Settings window, open Keyboard and turn on NVDA and JAWS keys where VoiceOver reads too. Use the reader key with N in NVDA style, or with Control Shift J in JAWS style, to open TurnOver’s menu. VoiceOver continues to speak in the app.
+In Settings, open Keyboard and turn on NVDA and JAWS keys where VoiceOver reads too. Use the reader key with N in NVDA style, or with Control Shift J in JAWS style, to open TurnOver’s menu. VoiceOver continues to speak in the app.
 
 - Switch apps. Option Tab opens the application chooser. With VoiceOver leading, choose an app in VoiceOver’s Application Chooser. For the Mac app switcher, hold Command, press Tab until you reach the app you want, then release Command. Add Shift while holding Command to go backwards.
 - Edit text. Control C copies, Control X cuts, Control V pastes, Control Z undoes, and Control A selects all in ordinary editors. Control with Left or Right moves by word. Your usual Command shortcuts also work. Terminal keeps its Control keys. Browsers and Excel keep their own Home and End behaviour.
@@ -558,8 +548,8 @@ Apps that speak through TurnOver
 An app can ask TurnOver to speak for it (a game, for example), through a port on this Mac only. TurnOver works out
 for itself which program is asking (from the Mac's own records, not from what the app says), and the first time asks
 you, by name, whether you trust it. An app you allow is heard only while it is the app in front, and it can do nothing
-but speak. To revoke permission, press Command Control M, then choose Help, Privacy and permissions,
-and Apps that speak through TurnOver. On older setups, choose Settings, then Other apps’ speech.
+but speak. To revoke permission, choose Settings,
+then Other apps’ speech.
 
 Passwords and security prompts
 
@@ -2846,7 +2836,7 @@ PLUGINS
 A plugin can label controls, add commands and decide which changes to announce. Start with an app profile.
 It uses JSON files and needs no programming. If you have enabled optional scripts, review the permissions before approving one.
 
-Press Command Control M, then choose Plugins. In older setups choose Tools, then Plugins.
+Press Command Control M, then choose Tools, then Plugins.
 
 Using one
 

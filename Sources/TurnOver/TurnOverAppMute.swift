@@ -4,8 +4,7 @@ import TurnOverCore
 
 extension TurnOverApp {
     var needsMute: Bool {
-        !usesNativeSpeech && !Uninstaller.running && !hasVoiceOutputSession
-            && Coexist.on && VoiceOverTap.enabled && HandOver.voiceOverReading
+        !Uninstaller.running && Coexist.on && VoiceOverTap.enabled && HandOver.voiceOverReading
     }
 
     func reconcileVoiceOverMute() {
@@ -21,11 +20,7 @@ extension TurnOverApp {
         guard activation == generation, !active else { return }
         guard canTakeOver() else { deactivate(); return }
         guard keyboard.isReady(generation) else { inputUnavailable(generation); return }
-        guard needsMute else {
-            if usesNativeSpeech { VoiceOverTap.release() }
-            completeActivation(generation)
-            return
-        }
+        guard needsMute else { completeActivation(generation); return }
         guard !VoiceOverTap.hasLease, pendingMuteRetry == nil else { return }
         guard !VoiceOverTap.permissionPromptInFront else { retryMute(generation); return }
         VoiceOverTap.prepare(mayMute: { [weak self] in

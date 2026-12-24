@@ -9,13 +9,12 @@ the apps you use every day more simply than VoiceOver does. It runs on macOS 14 
 2. Turn TurnOver on in System Settings, Privacy and Security, under **Accessibility** (called Device Control and
    Data Access on macOS 27) and under **Input Monitoring**. macOS asks for the first; if it doesn't ask for the
    second, TurnOver tells you where it is.
-3. To use VoiceOver speech, open VoiceOver Utility, choose General and enable **Allow VoiceOver to be controlled with AppleScript** if it is off.
 
 ## Starting and stopping
 
-- **Command Control Period** turns TurnOver on or off. VoiceOver stays on when it provides speech.
+- **Command Control Period** turns TurnOver on or off. With TurnOver off, VoiceOver reads as usual.
 - **Command Control Slash** changes who navigates the current app.
-- To open TurnOver at login, press **Command Control M**, choose **Tools**, then turn on **Open TurnOver at login**. On older setups, choose **Settings**, then **General**.
+- To open TurnOver at login, press **Command Control M**, choose **Settings**, then **General**.
 
 ## The first five minutes
 
@@ -24,9 +23,9 @@ TurnOver offers the same four exercises the first time you open this version, wh
 1. In Safari, try moving between headings. Press **Command Control Slash** to compare navigation with VoiceOver alone.
 2. With VoiceOver keys, press **VO K** to try keyboard help.
 3. Press **Command Control M** to open the TurnOver menu.
-4. Choose **Apps TurnOver reads** to review which apps use TurnOver.
-5. For VoiceOver’s voice settings, choose **Tools**, then **Open VoiceOver Voice Settings**.
-6. To adapt an app, choose **Plugins** in the TurnOver menu. On older setups, look under **Tools**.
+4. Choose **Tools**, then **Apps TurnOver reads** to review which apps use TurnOver.
+5. To choose TurnOver’s voice, choose **Settings**, then **Speech**. To bring over your VoiceOver settings, choose **Tools**, then **Copy VoiceOver settings**.
+6. To adapt an app, choose **Tools**, then **Plugins**.
 
 ## Updates
 

@@ -99,18 +99,13 @@ public enum SettingsProfiles {
 
     private static func applyProfile(_ sections: Sections) {
         var next = config
-        let previousSpeechOutput = next.speech.useVoiceOver
         sections.apply(to: &next)
         config = next
-        applyLive(previousSpeechOutput: previousSpeechOutput)
-        if previousSpeechOutput != next.speech.useVoiceOver,
-           !NSRunningApplication.runningApplications(withBundleIdentifier: "com.turnover.settings").isEmpty {
-            SettingsBridge.sendState()
-        }
+        applyLive()
     }
 
     /// The speech player and braille follow the settings just put in place.
-    static func applyLive(previousSpeechOutput: Bool) {
+    static func applyLive() {
         Speech.player.rate = config.speech.rate
         Speech.player.volume = Float(config.speech.volume) / 100
         Speech.player.pitch = config.speech.pitchMultiplier
@@ -119,11 +114,6 @@ public enum SettingsProfiles {
         Ducking.apply()
         Braille.refreshSoon()
         MouseTracking.refresh()
-        let useVoiceOver = config.speech.useVoiceOver
-        if previousSpeechOutput != useVoiceOver {
-            KeySettings.refresh()
-            SettingsBridge.onSpeechOutputChanged?(useVoiceOver)
-        }
     }
 
     // MARK: Apps

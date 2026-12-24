@@ -1,19 +1,11 @@
 # TurnOver and VoiceOver
 
-## When VoiceOver speaks
+TurnOver and VoiceOver can share the Mac, each with its own voice, or TurnOver can be the only reader while it is on.
+On a new setup from macOS 14.2 they share it: this is CoExist, described below. Turn it off or on in **Settings**, **Screen reader behaviour**.
 
-On a new setup from macOS 14.2, VoiceOver stays on. Press **Command Control M** and choose **Apps TurnOver reads** to choose where TurnOver adds navigation.
-Switch an app off there to give it back to VoiceOver. **Command Control Slash** does the same thing in the current app.
-To choose a voice, open the TurnOver menu, then choose **Tools** and **Open VoiceOver Voice Settings**. VoiceOver Utility also has Detect Languages. TurnOver sends plain text to VoiceOver, so a page’s language
-tag cannot force a voice change. Short words and mixed languages can sound different from reading with VoiceOver alone.
+If you lose speech, press **Command Control Period** to turn TurnOver off. If VoiceOver is off, start it with **Command F5**.
 
-For continuous reading in Safari, TurnOver sends text from the browse position. In other apps VoiceOver starts
-at its own cursor. Press Control to stop. A braille display follows VoiceOver and may differ from TurnOver’s review position.
-
-If you lose speech, press **Command Control Period** to quit TurnOver. If VoiceOver is off, start it with **Command F5**.
-Check that VoiceOver can speak on its own before restarting TurnOver.
-
-## Earlier setups with separate speech
+## With CoExist off
 
 - **Command Control Period** turns TurnOver off and on, from anywhere. TurnOver turns VoiceOver off as it starts and
   back on as it quits, so you are never without speech.
@@ -27,9 +19,9 @@ Check that VoiceOver can speak on its own before restarting TurnOver.
 
 If VoiceOver reads an app better for you, it can keep that app while TurnOver reads the rest. In the app, press
 **Command Control Slash**: VoiceOver takes it over, and TurnOver remembers your choice next time. The same key gives
-it back to TurnOver. On older setups, the first press turns on **Readers per app**. You can turn it off again under **Settings**, **Screen reader behaviour**.
+it back to TurnOver. With CoExist off, the first press turns on **Readers per app**. You can turn it off again under **Settings**, **Screen reader behaviour**.
 
-On older setups, the app list is under **Tools**. With Readers per app on, press **Command Control Comma**, then **A** to cycle through TurnOver in its apps, TurnOver everywhere, and VoiceOver everywhere.
+The app list is under **Tools** in the TurnOver menu. With Readers per app on, press **Command Control Comma**, then **A** to cycle through TurnOver in its apps, TurnOver everywhere, and VoiceOver everywhere.
 
 ## The swap
 
@@ -37,10 +29,10 @@ Settings, Screen reader behaviour, **TurnOver and VoiceOver swap** is on unless 
 on as the other goes off. Off, each has its own switch and neither turns the other on or off, which is for VoiceOver
 reading inside a virtual machine such as Parallels. Either way, while VoiceOver is on, TurnOver is quiet.
 
-## CoExist with TurnOver’s own voice
+## CoExist
 
-Older settings can keep both readers running with separate voices. In that mode, TurnOver needs permission to quiet
-VoiceOver in the apps it reads. Standard VoiceOver speech skips this step. Direct Input can still need audio access.
+With CoExist on, both readers keep running, each with its own voice. TurnOver needs permission to quiet
+VoiceOver in the apps it reads. In every other app VoiceOver speaks as it always does.
 
 ### Braille
 
@@ -58,11 +50,11 @@ for audio permission while VoiceOver is muted, you may hear nothing.
 
 ## The TurnOver menu
 
-Where VoiceOver reads, press **Command Control M** to open TurnOver’s menu. Press **Command Control Comma**, then **S** for Apps TurnOver reads or, on earlier setups with separate speech, the Settings window. Press **Command Control Comma**, then **Down Arrow** to browse the commands. TurnOver hands control back when the menu closes.
+Where VoiceOver reads, press **Command Control M** to open TurnOver’s menu. Press **Command Control Comma**, then **S** for the Settings window. Press **Command Control Comma**, then **Down Arrow** to browse the commands. TurnOver hands control back when the menu closes.
 
 ### NVDA and JAWS keys where VoiceOver reads
 
-On setups with the Settings window, open **Keyboard** and turn on **NVDA and JAWS keys where VoiceOver reads too**. Use the reader key with N in NVDA style, or with Control Shift J in JAWS style, to open TurnOver’s menu. VoiceOver continues to speak in the app.
+In Settings, open **Keyboard** and turn on **NVDA and JAWS keys where VoiceOver reads too**. Use the reader key with N in NVDA style, or with Control Shift J in JAWS style, to open TurnOver’s menu. VoiceOver continues to speak in the app.
 
 - **Switch apps.** Option Tab opens the application chooser. With VoiceOver leading, choose an app in VoiceOver’s Application Chooser. For the Mac app switcher, hold Command, press Tab until you reach the app you want, then release Command. Add Shift while holding Command to go backwards.
 - **Edit text.** Control C copies, Control X cuts, Control V pastes, Control Z undoes, and Control A selects all in ordinary editors. Control with Left or Right moves by word. Your usual Command shortcuts also work. Terminal keeps its Control keys. Browsers and Excel keep their own Home and End behaviour.

@@ -43,13 +43,6 @@ func systemLevelKeyTests() {
         expect(SystemLevelKeys.percent(1), 100)
         check(SystemLevelKeys.percent(-1) == nil && SystemLevelKeys.percent(.nan) == nil, "no level")
     }
-    test("System level keys: silent where VoiceOver's own voice says them, or TurnOver isn't reading") {
-        check(SystemLevelKeys.announces(turnOverReads: true, voiceOverVoice: false, voiceOverOn: false), "TurnOver alone")
-        check(SystemLevelKeys.announces(turnOverReads: true, voiceOverVoice: false, voiceOverOn: true), "VoiceOver kept quiet")
-        check(SystemLevelKeys.announces(turnOverReads: true, voiceOverVoice: true, voiceOverOn: false), "VoiceOver gone")
-        check(!SystemLevelKeys.announces(turnOverReads: true, voiceOverVoice: true, voiceOverOn: true), "VoiceOver's voice")
-        check(!SystemLevelKeys.announces(turnOverReads: false, voiceOverVoice: false, voiceOverOn: true), "VoiceOver reads")
-    }
     test("System level keys: the level is said as soon as it has changed and stands still") {
         var wait = SystemLevelKeys.Wait()
         check(!wait.shouldSay(50, after: 0), "before macOS has acted")

@@ -73,22 +73,12 @@ final class Bell {
 /// "TurnOver on" / "TurnOver off", in the voice and at the rate set for TurnOver (its settings.json).
 final class Voice {
     private let synth = AVSpeechSynthesizer()
-    @MainActor private static let emergencyVoice = AVSpeechSynthesizer()
-    func say(_ text: String, emergency: Bool = false) {
+    func say(_ text: String) {
         let u = AVSpeechUtterance(string: text)
         let settings = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("TurnOver/settings.json")
         if let data = try? Data(contentsOf: settings),
            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let speech = json["speech"] as? [String: Any] {
-            if speech["useVoiceOver"] as? Bool == true, CoexistAvailability.isSupported,
-               CFPreferencesCopyAppValue("coexist" as CFString, readerID as CFString) as? Bool == true {
-                DispatchQueue.global(qos: .userInitiated).async {
-                    if !VoiceOverOutput.announce(text), emergency {
-                        DispatchQueue.main.async { Self.emergencyVoice.speak(AVSpeechUtterance(string: text)) }
-                    }
-                }
-                return
-            }
             if let id = speech["voice"] as? String, let v = AVSpeechSynthesisVoice(identifier: id) { u.voice = v }
             if let r = speech["rate"] as? Double { u.rate = Float(r) }
         }
@@ -188,7 +178,7 @@ final class Key {
                 lastRescue = Date()
                 note("TurnOver stopped with VoiceOver off; starting it again")
                 bell.play([784, 1175])
-                voice.say(String(localized: "TurnOver stopped unexpectedly. Restarting it.", comment: "TurnOver Key: TurnOver crashed"), emergency: true)
+                voice.say(String(localized: "TurnOver stopped unexpectedly. Restarting it.", comment: "TurnOver Key: TurnOver crashed"))
                 let cfg = NSWorkspace.OpenConfiguration()
                 cfg.activates = false
                 cfg.arguments = ["--announced"]
@@ -196,7 +186,7 @@ final class Key {
             } else {
                 note("TurnOver stopped again within a minute; not restarting now; tried again when the Mac is next woken or unlocked")
                 gaveUp = true
-                voice.say(String(localized: "TurnOver has stopped again. Press Command Control Period to start it; if VoiceOver is silent in an app, press it again.", comment: "TurnOver Key: TurnOver crashed twice"), emergency: true)
+                voice.say(String(localized: "TurnOver has stopped again. Press Command Control Period to start it; if VoiceOver is silent in an app, press it again.", comment: "TurnOver Key: TurnOver crashed twice"))
             }
         } }
     }

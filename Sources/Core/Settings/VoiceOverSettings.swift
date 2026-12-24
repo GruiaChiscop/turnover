@@ -30,43 +30,6 @@ public enum VoiceOverSettings {
         return "default"
     }
 
-    /// VoiceOver Utility on macOS 27.2, 13 Dec 2026: enabling only Navigation sets mask 8.
-    /// The older TurnOver Activity also changed speech. Never use it to opt in to this trial.
-    /// A local trial can be confirmed separately in VoiceOver Utility when this process
-    /// lacks permission. Missing, corrupt or conflicting settings still disqualify it.
-    package static func steamNavigationActivity(in directory: URL? = nil, confirmedLocally: Bool = false,
-                                                load: (URL) throws -> Data = { try Data(contentsOf: $0) }) -> Bool {
-        let folder = directory ?? container.appendingPathComponent("com.apple.VoiceOver4")
-        func read(_ file: String) throws -> [String: Any]? {
-            let data = try load(folder.appendingPathComponent(file))
-            return try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
-        }
-        do {
-            return try validSteamProfile(read: read)
-        } catch CocoaError.fileReadNoPermission {
-            return confirmedLocally
-        } catch {
-            return false
-        }
-    }
-
-    private static func validSteamProfile(read: (String) throws -> [String: Any]?) throws -> Bool {
-        let apps: Set<String> = [Games.steamBundle, Games.steamHelperBundle]
-        guard let profiles = try read("master.plist")?["allProfiles"] as? [String: [String: Any]] else { return false }
-        var match: String?
-        for (key, profile) in profiles {
-            let info = profile["profileInfo"] as? [String: Any] ?? profile
-            let assigned = Set(info["profileApps"] as? [String] ?? [])
-            if assigned.isDisjoint(with: apps) { continue }
-            guard match == nil, assigned == apps, info["profileName"] as? String == "TurnOver Steam",
-                  info["profileMask"] as? Int == 8, key.hasPrefix("profile-"),
-                  UUID(uuidString: String(key.dropFirst(8))) != nil else { return false }
-            match = key
-        }
-        guard let key = match, let values = try read(key + ".plist") else { return false }
-        return values["SCRCUserDefaultsCursorTrackingEnabled"] as? Bool == false
-    }
-
     /// VoiceOver's arrow-key Quick Nav in its default profile; nil where it can't be read.
     public static func arrowQuickNav() -> Bool? {
         (defaultProfile()?["SCRCUserDefaultsArrowKeyQuickNavEnabled"] as? NSNumber)?.boolValue
@@ -809,7 +772,6 @@ public enum VoiceOverSpeak {
     /// VoiceOver refused, some time after the request. Drop the words if another app came forward or TurnOver now reads,
     /// so an old hint never interrupts the next app (10 Dec 2026, the CoExist audit).
     package static func fallBackToTurnOver(_ text: String, voPid: pid_t, askedPid: pid_t) {
-        guard !Speech.usesVoiceOverVoice else { return }
         guard frontPid() == askedPid, !Core.turnOverReads else {
             Log.info("VoiceOver refused, but the app or reader changed since; the words are dropped: \(Log.words(String(text.prefix(40))))")
             return

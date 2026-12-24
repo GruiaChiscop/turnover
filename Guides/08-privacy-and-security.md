@@ -83,8 +83,8 @@ settings file can be changed by programs running as you; a script you give a key
 An app can ask TurnOver to speak for it (a game, for example), through a port on this Mac only. TurnOver works out
 for itself which program is asking (from the Mac's own records, not from what the app says), and the first time asks
 you, by name, whether you trust it. An app you allow is heard only while it is the app in front, and it can do nothing
-but speak. To revoke permission, press **Command Control M**, then choose **Help**, **Privacy and permissions**,
-and **Apps that speak through TurnOver**. On older setups, choose **Settings**, then **Other apps’ speech**.
+but speak. To revoke permission, choose **Settings**,
+then **Other apps’ speech**.
 
 ## Passwords and security prompts
 

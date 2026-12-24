@@ -19,7 +19,6 @@ nonisolated public struct KeySettings: Sendable {
     public var keypadCommands = true
     public var multiPressTimeoutMs = 500
     public var sayCapForCapitals = true
-    package var useVoiceOverSpeech = false
     private(set) var insertWakeKeys: Set<String> = ["kb:turnover+shift+z"]
 
     /// Compute the keys on main. The keyboard worker only compares identifiers.
@@ -57,7 +56,7 @@ nonisolated public struct KeySettings: Sendable {
                             insertIsTurnOver: config.general.insertIsTurnOver, windowsKeys: config.general.windowsKeys, keyboardStyle: config.general.style, desktopLayout: config.keyboard.layout == "desktop", speakCommandKeys: config.keyboard.speakCommandKeys,
                             optionCommander: config.keyboard.optionCommander, numpadCommander: config.keyboard.numpadCommander,
                             keypadCommands: config.keyboard.keypadCommands, multiPressTimeoutMs: config.keyboard.multiPressTimeoutMs,
-                            sayCapForCapitals: config.speech.sayCapForCapitals, useVoiceOverSpeech: config.speech.useVoiceOver)
+                            sayCapForCapitals: config.speech.sayCapForCapitals)
         s.insertWakeKeys = wakeKeys()
         lock.lock(); _current = s; lock.unlock()
     }

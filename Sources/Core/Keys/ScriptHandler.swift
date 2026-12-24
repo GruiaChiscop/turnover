@@ -357,7 +357,7 @@ public enum ScriptHandler {
     /// Queue a script for the main thread (NVDA: queueScript). Any thread.
     public static func queueScript(_ script: Script, gesture: KeyboardGesture) {
         script.onKeyQueued?(gesture)
-        let wasInSayAll = SayAll.localReaderIsRunning
+        let wasInSayAll = SayAll.isRunning
         lock.lock()
         // Queued while the ordered lane is busy: in it, so that what the script sends keeps its place (16 Nov 2026, review).
         let inOrder = script.keepsInputInOrder || laneBusyLocked
@@ -431,7 +431,7 @@ public enum ScriptHandler {
                                      mayGoOnAsAnother: Bool = false, allowsFocusMovement: Bool = true,
                                      refusal: ((Script?) -> String?)? = nil) {
         lock.lock()
-        enqueue(Queued(kind: lookUp ? .lookUp : .send, gesture: gesture, wasInSayAll: SayAll.localReaderIsRunning,
+        enqueue(Queued(kind: lookUp ? .lookUp : .send, gesture: gesture, wasInSayAll: SayAll.isRunning,
                        inOrder: true, allowsFocusMovement: allowsFocusMovement, masked: masked, notes: notes,
                        refusal: refusal, mayGoOnAsAnother: mayGoOnAsAnother))
         lock.unlock()

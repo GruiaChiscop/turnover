@@ -1,7 +1,7 @@
 # How to use TurnOver
 
-On a new setup with macOS 14.2 or later, VoiceOver speaks and handles braille. TurnOver adds navigation in selected apps.
-Your VoiceOver voice stays with you as you move between apps. Existing setups can keep their earlier reader and keyboard choices.
+TurnOver is a screen reader for the Mac that works beside VoiceOver. It reads your apps with its own voice and the keys you
+already know. On a new setup with macOS 14.2 or later VoiceOver stays on for the apps you leave to it, and keeps your braille display.
 
 This page is the short tour. Each section links to the guide that goes into detail.
 
@@ -20,12 +20,12 @@ If VoiceOver reads an app better for you, it can keep that app while TurnOver re
 **Command Control Slash**: VoiceOver takes it over, and TurnOver remembers your choice. The same key gives it back
 to TurnOver.
 
-Choose **Apps TurnOver reads** in the TurnOver menu to review your choices.
-On older setups, look under **Tools**. See [TurnOver and VoiceOver](coexist.html).
+To review your choices, open the TurnOver menu and choose **Tools**, then **Apps TurnOver reads**.
+See [TurnOver and VoiceOver](coexist.html).
 
 ## Choose your keys
 
-VoiceOver keys are built in. Find **NVDA Keys** and **JAWS Keys** under **Plugins**, then **Plugin library**.
+VoiceOver keys are built in. Find **NVDA Keys** and **JAWS Keys** in the TurnOver menu under **Tools**, **Plugins**, then **Plugin library**.
 See [Keyboard styles](keyboard-styles.html) for how to install one. Press **Command Control Comma**, then **V** to return to VoiceOver keys.
 
 - **VoiceOver keys** (the Mac style). [Every key](keys-voiceover.html). VO is Control and Option together (or Caps
