@@ -726,6 +726,11 @@ public enum Speech {
         return parts
     }
 
+    /// Whether a row's place ("3 of 9") is said in this element's app: for the lists TurnOver counts itself.
+    static func saysPosition(_ e: AXUIElement) -> Bool {
+        config.presentation.verbosity(for: e.pid > 0 ? bundleIdentifier(of: e.pid) : nil).says("position")
+    }
+
     /// The pieces in the list's order, the ones turned off left out. Pure, for the tests.
     /// A menu item's tick is always said, whatever Item details turns off: in a menu the tick is what the item means,
     /// and VoiceOver says it. With State off for Finder, "Keep Downloaded" never said whether it was on (Oliver,

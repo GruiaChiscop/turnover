@@ -204,7 +204,7 @@ public final class ObjectNavigator {
         // A row with no name of its own (a grid's cell holding a book's whole line): its texts, each its own phrase.
         if ObjectFactory.make(row).name.isEmpty { let t = ElementMatcher.text(of: row); if !t.isEmpty { parts.insert(t, at: 0) } }
         // Not when a position is said already: TurnOver's own ("3 of 9", in any language) or the app's own in its words.
-        if !parts.contains(where: { Phrases.isPosition($0) || $0.contains(" of ") }) { parts.append(Phrases.position(index + 1, of: count)) }
+        if Speech.saysPosition(row), !parts.contains(where: { Phrases.isPosition($0) || $0.contains(" of ") }) { parts.append(Phrases.position(index + 1, of: count)) }
         Speech.speakItem(parts.joined(separator: ", "))
     }
 

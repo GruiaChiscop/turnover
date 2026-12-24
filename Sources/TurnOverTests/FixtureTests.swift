@@ -579,6 +579,28 @@ func fixtureTests() {
         AXReplay.load(fixture)
         expect(ObjectFactory.make(AXReplay.element(10)).roleText, "grid", "VoiceOver's word")
     }
+    test("lists: a row's place is said in a list TurnOver holds, unless Position is off") {
+        let saved = config, sink = Speech.sink
+        var words: [String] = []
+        Speech.sink = { words.append($0) }
+        func text(_ id: Int, _ value: String) -> AXFixture.Node {
+            .init(id: id, attrs: ["AXRole": .string("AXStaticText"), "AXParent": .element(1), "AXWindow": .element(0), "AXValue": .string(value)])
+        }
+        AXReplay.load(.init(app: "Public list", bundle: "test.public-list", recorded: "", root: 0, application: nil, focus: 1, nodes: [
+            .init(id: 0, attrs: ["AXRole": .string("AXWindow"), "AXChildren": .elements([1])]),
+            .init(id: 1, attrs: ["AXRole": .string("AXList"), "AXParent": .element(0), "AXWindow": .element(0), "AXChildren": .elements([2, 3])]),
+            text(2, "First"), text(3, "Second"),
+        ]))
+        let navigator = ObjectNavigator.shared
+        defer { navigator.releaseHold(); AXReplay.unload(); config = saved; Speech.sink = sink }
+        for said in [true, false] {
+            words = []
+            config.presentation.reportObjectPositionInformation = said
+            navigator.holdForPlugin(AXReplay.element(1))
+            expect(words.last?.contains(Phrases.position(1, of: 2)), said, words.last ?? "")
+            check(!words.contains(Phrases.items(2)), "no number of items: \(words)")
+        }
+    }
     // Accessibility Lab, 24 Dec 2026: VO-Right came to a text editor, and VO-Left from the next item back to it then went
     // letter by letter through its text.
     test("navigation: a text reached by VO-Left or VO-Right is one item until it is gone into") {
