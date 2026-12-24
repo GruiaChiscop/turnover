@@ -572,6 +572,12 @@ func fixtureTests() {
         navigator.focusMoved(to: AXReplay.focus!, pid: AXReplay.focus!.pid)
         navigator.groupEdge(last: true)
         expect(navigator.reviewElement.flatMap { AXReplay.id(of: $0) }, 15, "the last item that has a place")
+        navigator.groupStep(forward: true)
+        expect(navigator.reviewElement.flatMap { AXReplay.id(of: $0) }, 15, "nor does VO-Right stop on it, with no items")
+        fixture.nodes[10].attrs["AXSubrole"] = .string("AXOpaqueProviderGrid")
+        fixture.nodes[10].attrs["AXRoleDescription"] = .string("collection")
+        AXReplay.load(fixture)
+        expect(ObjectFactory.make(AXReplay.element(10)).roleText, "grid", "VoiceOver's word")
     }
     // Accessibility Lab, 24 Dec 2026: VO-Right came to a text editor, and VO-Left from the next item back to it then went
     // letter by letter through its text.

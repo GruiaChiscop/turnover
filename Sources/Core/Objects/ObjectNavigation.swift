@@ -984,9 +984,11 @@ public final class ObjectNavigator {
         guard !items.isEmpty else { Tones.edge(); Log.io("review: edge (an empty group)"); return }
         // A grid not laid out yet has no place among the items, and was stepped over: with the item the cursor is on in
         // view, those near it are laid out.
-        if let last = items.last, last.role == Self.lazyRole, Self.isUnplaced(last), let i = indexIn(items, of: cur), Self.scroll(to: items[i], until: { !Self.isUnplaced(last) }) {
+        if let last = items.last, last.role == Self.lazyRole, Self.isUnplaced(last), let i = indexIn(items, of: cur), Self.scroll(areaOf: last, to: items[i], until: { !Self.isUnplaced(last) }) {
             items = Self.groupItems(container)
         }
+        // Still far away: nothing to stop on ("0 items").
+        while let last = items.last, items.count > 1, last.role == Self.lazyRole, Self.isUnplaced(last) { items.removeLast() }
         let j: Int
         if cur.isSame(container) { j = forward ? 0 : items.count - 1 }
         else if let i = indexIn(items, of: cur) { j = i + (forward ? 1 : -1) }
@@ -1022,8 +1024,10 @@ public final class ObjectNavigator {
     /// Brings an item into view by the scroll bar, if it is out of it: SwiftUI answers AXScrollToVisible with success and
     /// stays where it is, except inside a lazy list (macOS 27.2, 24 Dec 2026). How far the bar moves things is worked out
     /// from the height of what is in the area, so a second or third move may be needed.
-    private static func scroll(to e: AXUIElement, until done: () -> Bool) -> Bool {
-        var up = e.element(kAXParentAttribute); var hops = 0
+    /// The area is the one the grid is in: a text editor has one of its own around it (VO-End to it, then VO-Right, came
+    /// to a grid of "0 items", 24 Dec 2026).
+    private static func scroll(areaOf grid: AXUIElement, to e: AXUIElement, until done: () -> Bool) -> Bool {
+        var up = grid.element(kAXParentAttribute); var hops = 0
         while let x = up, x.role != "AXScrollArea", hops < 25 { up = x.element(kAXParentAttribute); hops += 1 }
         guard let area = up, area.role == "AXScrollArea", let view = TurnOverObject.frame(area), let bar = area.element("AXVerticalScrollBar"),
               let start = TurnOverObject.frame(e), start.midY.isFinite, !(view.minY...view.maxY).contains(start.midY) else { return false }

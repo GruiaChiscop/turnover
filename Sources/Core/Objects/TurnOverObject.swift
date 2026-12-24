@@ -48,8 +48,10 @@ open class TurnOverObject: ScriptableObject {
     open var roleText: String? { profileLabel?.1 ?? containerWords }
     /// What a container is, where its role alone misleads (24 Dec 2026, macOS 27.2). SwiftUI's List is an AXOutline even
     /// with nothing to open in it, and "tree view" was said for each one. Its lazy stacks and grids have a role of their
-    /// own, for which only the system's words ("list", "collection", Safari's "tab group") say what they are.
+    /// own, for which only the system's words ("list", Safari's "tab group") say what they are.
     private lazy var containerWords: String? = {
+        // VoiceOver says "grid", where the system's words are "collection" (the owner's trial, 24 Dec 2026).
+        if axSubrole == "AXOpaqueProviderGrid" { return Role.grid.displayString }
         if axRole == ObjectNavigator.lazyRole { return element.string(kAXRoleDescriptionAttribute) }
         if role == .treeViewItem, !isInTree { return Role.listItem.displayString }
         if role == .treeView {
