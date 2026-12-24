@@ -560,6 +560,47 @@ func fixtureTests() {
         AXReplay.load(fixture)
         expect(ObjectFactory.make(AXReplay.element(6)).roleText, nil, "a real tree keeps its role")
         expect(ObjectFactory.make(AXReplay.element(8)).positionInfo?.level, 2)
+        // A row beside it that does not open is still one of the tree's.
+        fixture.nodes[8].attrs["AXDisclosureLevel"] = .number(0)
+        fixture.nodes[8].attrs["AXDisclosedByRow"] = nil
+        AXReplay.load(fixture)
+        expect(ObjectFactory.make(AXReplay.element(8)).roleText, nil, "a row beside one that opens is no list item")
+        // A lazy grid not laid out yet has no place on screen: it is not the end that VO-End goes to.
+        fixture.nodes[10].attrs["AXPosition"] = .point(.infinity, .infinity)
+        fixture.nodes[10].attrs["AXSize"] = .size(0, 0)
+        AXReplay.load(fixture); ObjectNavigator.forgetGroupItems()
+        navigator.focusMoved(to: AXReplay.focus!, pid: AXReplay.focus!.pid)
+        navigator.groupEdge(last: true)
+        expect(navigator.reviewElement.flatMap { AXReplay.id(of: $0) }, 15, "the last item that has a place")
+    }
+    // Accessibility Lab, 24 Dec 2026: VO-Right came to a text editor, and VO-Left from the next item back to it then went
+    // letter by letter through its text.
+    test("navigation: a text reached by VO-Left or VO-Right is one item until it is gone into") {
+        let saved = config, sink = Speech.sink
+        config.general.focusFollowsCursor = "off"
+        config.general.navigateByGroups = true
+        Speech.sink = { _ in }
+        var fixture = AXFixture(app: "Accessibility Lab", bundle: "com.turnover.accessibility-lab", recorded: "", root: 0, application: nil, focus: 1, nodes: [])
+        func node(_ id: Int, _ role: String, _ y: Double, _ value: String) -> AXFixture.Node {
+            .init(id: id, attrs: ["AXRole": .string(role), "AXParent": .element(0), "AXWindow": .element(0), "AXValue": .string(value),
+                                  "AXNumberOfCharacters": .number(Double(value.count)), "AXPosition": .point(10, y), "AXSize": .size(200, 16)])
+        }
+        fixture.nodes = [
+            .init(id: 0, attrs: ["AXRole": .string("AXWindow"), "AXChildren": .elements([1, 2, 3]), "AXPosition": .point(0, 0), "AXSize": .size(600, 400)]),
+            node(1, "AXStaticText", 10, "Before"), node(2, "AXTextArea", 40, "A note"), node(3, "AXStaticText", 70, "After"),
+        ]
+        AXReplay.load(fixture); ObjectNavigator.forgetGroupItems()
+        defer {
+            AXReplay.unload(); ObjectNavigator.forgetGroupItems()
+            config = saved; Speech.sink = sink
+        }
+        let navigator = ObjectNavigator.shared
+        navigator.focusMoved(to: AXReplay.focus!, pid: AXReplay.focus!.pid)
+        navigator.groupStep(forward: true)
+        expect(navigator.reviewElement.flatMap { AXReplay.id(of: $0) }, 2)
+        expect(navigator.landedByStep, true, "the item, not its text")
+        navigator.interact()
+        expect(navigator.landedByStep, false, "gone into: VO-Left and VO-Right move in the text")
     }
     // System Settings' panes, macOS 27 (29 Oct 2026): 40 of a window's 169 elements, the focused button among them, give
     // no AXWindow, only a parent. Review took its bounds from AXWindow alone and said "nothing to review" at every step.

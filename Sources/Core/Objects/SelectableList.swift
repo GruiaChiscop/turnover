@@ -45,7 +45,17 @@ open class SelectableList: TurnOverObject {
     /// Right and Left in an outline (Safari's bookmarks, Finder's sidebar): NVDA says "expanded" / "collapsed".
     /// A move instead (Left on a child goes to its parent) is read by the selection event.
     private func expandOrCollapse(_ g: KeyboardGesture) {
-        guard let row = element.elements(kAXSelectedRowsAttribute).first else { g.send(); return }
+        guard let row = element.elements(kAXSelectedRowsAttribute).first else {
+            // The row TurnOver walked to in a list that selects nothing: the application has no row to open, so TurnOver
+            // does (SwiftUI's List(children:) without a selection, macOS 27.2, 24 Dec 2026).
+            let rows = rowsAndKey.0
+            guard let i = virtualRow, rows.indices.contains(i) else { g.send(); return }
+            let open = g.keyName == "rightArrow"
+            guard Self.opens(rows[i]), rows[i].attr("AXDisclosing") as? Bool != open,
+                  rows[i].set("AXDisclosing", open as CFBoolean) == .success else { Tones.edge(); return }
+            Speech.speakMessage(open ? String(localized: "expanded", comment: "Spoken message") : String(localized: "collapsed", comment: "Spoken message"))
+            return
+        }
         let before = row.attr("AXDisclosing") as? Bool
         g.send()
         // Answered as soon as the row opens or closes, or the selection moves; it used to wait the whole 0.3 s each

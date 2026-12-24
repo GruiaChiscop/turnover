@@ -977,8 +977,13 @@ public final class ObjectNavigator {
         guard let resolved = resolve({ $0.role == "AXWindow" || $0.role == "AXSheet" ? $0 : groupContainer(of: $0) },
                                              otherwise: { Speech.speakMessage(String(localized: "nothing to review", comment: "Spoken message")) }) else { return }
         let (cur, container) = resolved
-        let items = Self.groupItems(container)
+        var items = Self.groupItems(container)
         guard !items.isEmpty else { Tones.edge(); Log.io("review: edge (an empty group)"); return }
+        // A grid not laid out yet has no place among the items, and was stepped over: with the item the cursor is on in
+        // view, those near it are laid out.
+        if let last = items.last, last.role == Self.lazyRole, Self.isUnplaced(last), let i = indexIn(items, of: cur), Self.scroll(to: items[i], until: { !Self.isUnplaced(last) }) {
+            items = Self.groupItems(container)
+        }
         let j: Int
         if cur.isSame(container) { j = forward ? 0 : items.count - 1 }
         else if let i = indexIn(items, of: cur) { j = i + (forward ? 1 : -1) }
@@ -986,6 +991,7 @@ public final class ObjectNavigator {
         guard items.indices.contains(j) else { Tones.edge(); Log.io("review: edge of the group"); return }
         if items[j].role == Self.lazyRole { Self.fill(items[j], from: [j + 1, j - 1].filter(items.indices.contains).map { items[$0] }) }
         land(on: items[j])
+        landedByStep = true
         if container.role == Self.lazyRole { Self.show(items[j]) }
     }
 
@@ -1001,6 +1007,35 @@ public final class ObjectNavigator {
             guard AXUIElementPerformAction(e, "AXScrollToVisible" as CFString) == .success else { continue }
             _ = Poll.pumping(every: 0.01, limit: 0.1) { !lazyList.elements(kAXChildrenAttribute).isEmpty }
         }
+    }
+
+    /// Not laid out yet: a lazy grid far from the part on screen gives an infinite place, and SwiftUI lists it after
+    /// everything else (macOS 27.2, 24 Dec 2026).
+    private static func isUnplaced(_ e: AXUIElement) -> Bool {
+        guard let f = TurnOverObject.frame(e) else { return true }
+        return !f.minX.isFinite || !f.minY.isFinite
+    }
+
+    /// Brings an item into view by the scroll bar, if it is out of it: SwiftUI answers AXScrollToVisible with success and
+    /// stays where it is, except inside a lazy list (macOS 27.2, 24 Dec 2026). How far the bar moves things is worked out
+    /// from the height of what is in the area, so a second or third move may be needed.
+    private static func scroll(to e: AXUIElement, until done: () -> Bool) -> Bool {
+        var up = e.element(kAXParentAttribute); var hops = 0
+        while let x = up, x.role != "AXScrollArea", hops < 25 { up = x.element(kAXParentAttribute); hops += 1 }
+        guard let area = up, area.role == "AXScrollArea", let view = TurnOverObject.frame(area), let bar = area.element("AXVerticalScrollBar"),
+              let start = TurnOverObject.frame(e), start.midY.isFinite, !(view.minY...view.maxY).contains(start.midY) else { return false }
+        let places = area.elements(kAXChildrenAttribute).prefix(300).compactMap { TurnOverObject.frame($0) }.filter { $0.minY.isFinite && $0.maxY.isFinite }
+        guard let top = places.map(\.minY).min(), let bottom = places.map(\.maxY).max(), bottom - top > view.height else { return false }
+        var moved = false
+        for _ in 0..<3 {
+            guard let at = (bar.attr(kAXValueAttribute) as? NSNumber)?.doubleValue, let f = TurnOverObject.frame(e), !(view.minY...view.maxY).contains(f.midY) else { break }
+            let to = min(1, max(0, at + (f.midY - view.midY) / (bottom - top - view.height)))
+            guard abs(to - at) > 0.001, bar.set(kAXValueAttribute, to as CFNumber) == .success else { break }
+            moved = true
+            _ = Poll.pumping(every: 0.01, limit: 0.05, done)
+        }
+        if moved { groupCache = nil; Log.io("review: scrolled to the item, for a grid not laid out yet") }
+        return moved
     }
 
     /// The items of a container for reading it all: a scroll area is a stop for the cursor, but what is in it is read.
@@ -1053,7 +1088,7 @@ public final class ObjectNavigator {
         guard let resolved = resolve({ $0.role == "AXWindow" ? $0 : groupContainer(of: $0) }, otherwise: { Tones.edge() }) else { return }
         let (_, container) = resolved
         let items = Self.groupItems(container)
-        guard let target = last ? items.last : items.first else { Tones.edge(); return }
+        guard let target = last ? items.last(where: { $0.role != Self.lazyRole || !Self.isUnplaced($0) }) : items.first else { Tones.edge(); return }
         land(on: target)
     }
 
@@ -1920,6 +1955,8 @@ public final class ObjectNavigator {
             }
         } else if actions.contains("AXConfirm") {
             _ = AXUIElementPerformAction(e, kAXConfirmAction as CFString)
+        } else if role == "AXRow", TurnOverObject.opens(e), e.set(kAXFocusedAttribute, kCFBooleanTrue) != .success {
+            toggleDisclosure()   // a row in a tree has no press of its own: "cannot take the focus" was all it said
         } else {
             moveFocusHere()
         }

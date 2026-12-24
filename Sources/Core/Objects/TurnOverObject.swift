@@ -53,16 +53,20 @@ open class TurnOverObject: ScriptableObject {
         if axRole == ObjectNavigator.lazyRole { return element.string(kAXRoleDescriptionAttribute) }
         if role == .treeViewItem, !isInTree { return Role.listItem.displayString }
         if role == .treeView {
-            let rows = element.attributeValuesResult(kAXRowsAttribute, index: 0, maxValues: 20).value as? [AXUIElement] ?? []
-            if !rows.isEmpty, !rows.contains(where: { Self.opens($0) }) { return Role.list.displayString }
+            if Self.isFlat(element) { return Role.list.displayString }
         }
         return nil
     }()
     /// Whether the person can open and close a row. A level or an open row does not tell: a sidebar's sections are rows
     /// that are always open, with their items a level under them (System Settings, macOS 27.2, 24 Dec 2026).
-    private static func opens(_ row: AXUIElement) -> Bool { row.attributeSettableResult("AXDisclosing").value == true }
-    /// A row that opens, or one that came from a row that does.
+    static func opens(_ row: AXUIElement) -> Bool { row.attributeSettableResult("AXDisclosing").value == true }
+    private static func isFlat(_ outline: AXUIElement) -> Bool {
+        let rows = outline.attributeValuesResult(kAXRowsAttribute, index: 0, maxValues: 20).value as? [AXUIElement] ?? []
+        return !rows.isEmpty && !rows.contains(where: { opens($0) })
+    }
+    /// A row that opens, one that came from a row that does, or one beside them.
     private lazy var isInTree: Bool = Self.opens(element) || element.element("AXDisclosedByRow").map { Self.opens($0) } == true
+        || element.element(kAXParentAttribute).map { $0.role == "AXOutline" && !Self.isFlat($0) } == true
     /// A plugin profile's name and role for this element, if one applies (PLUGIN-GUIDE.md).
     public private(set) lazy var profileLabel: (String?, String?)? = ProfileStore.shared.label(for: element, pid: pid)
 
