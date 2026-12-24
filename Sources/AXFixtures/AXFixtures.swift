@@ -251,6 +251,7 @@ public enum AXReplay {
     nonisolated(unsafe) private static var _actions: [(id: Int, action: String)] = []
     nonisolated(unsafe) private static var _sets: [(id: Int, attribute: String, value: AXFixture.Value?)] = []
     nonisolated(unsafe) private static var _reads: [(id: Int, attribute: String)]?
+    nonisolated(unsafe) private static var _late: [(id: Int, attribute: String, node: AXFixture.Node)] = []   // under stateLock, as the rest
     private static var fixture: AXFixture? { locked { _fixture?.tree } }
     private static func node(_ i: Int) -> AXFixture.Node? { locked { _byId[i] } }
     /// Actions performed and attributes set during the test, in order.
@@ -291,10 +292,16 @@ public enum AXReplay {
 
     public static func load(_ f: AXFixture, attributeErrors: [Int: [String: AXError]] = [:]) {
         let table = Dictionary(uniqueKeysWithValues: f.nodes.map { ($0.id, $0) })
-        locked { _fixture = (f, attributeErrors); _byId = table; _actions = []; _sets = [] }
+        locked { _fixture = (f, attributeErrors); _byId = table; _actions = []; _sets = []; _late = [] }
         installFn?(floor, attrFn, attrNamesFn, paramNamesFn, actionNamesFn, paramFn, actionFn, setFn)
     }
-    public static func unload() { locked { _fixture = nil; _byId = [:] }; installFn?(0, nil, nil, nil, nil, nil, nil, nil) }
+    public static func unload() { locked { _fixture = nil; _byId = [:]; _late = [] }; installFn?(0, nil, nil, nil, nil, nil, nil, nil) }
+
+    /// `node` takes the place of the node with its id once `attribute` of element `id` has been asked: a tree that an
+    /// app builds only when it is looked at (SwiftUI). For the fixture loaded now.
+    public static func replace(with node: AXFixture.Node, onceAsked attribute: String, of id: Int) {
+        locked { _late.append((id, attribute, node)) }
+    }
 
     /// The element for a node.
     public static func element(_ id: Int) -> AXUIElement { AXUIElementCreateApplication(floor + pid_t(id)) }
@@ -332,6 +339,7 @@ public enum AXReplay {
         let (found, error): (AXFixture.Node?, AXError?) = locked {
             guard var n = _byId[i] else { return (nil, nil) }
             _reads?.append((i, name))
+            for late in _late where late.id == i && late.attribute == name { _byId[late.node.id] = late.node }
             if let error = _fixture?.attributeErrors[i]?[name] { return (nil, error) }
             if n.attrs[name] == nil, Self.applicationAttributes.contains(name),
                let app = _fixture?.tree.application, let an = _byId[app] {

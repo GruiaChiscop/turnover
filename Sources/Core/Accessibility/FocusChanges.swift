@@ -823,6 +823,11 @@ extension AXHandler {
                 return .ignore
             }
         }
+        // Made again after a group is asked: the control may have its own label, hint and actions only now.
+        if groupsAsked.ask(ancestors) {
+            let now = ObjectFactory.make(target)
+            madeForFocus = (target, now, now.ancestors)
+        }
         return .go(target)
     }
 
