@@ -454,11 +454,11 @@ func fixtureTests() {
             text(5, "Below", in: 0, 10, 100),
         ]
         defer {
-            AXReplay.unload(); ObjectNavigator.forgetGroupItems()
+            AXReplay.unload(); ObjectNavigator.forgetGroupItems(); AppReadingOrder.forget()
             config = saved; Speech.sink = sink
         }
         @MainActor func order() -> [Int] {
-            AXReplay.load(fixture); ObjectNavigator.forgetGroupItems()
+            AXReplay.load(fixture); ObjectNavigator.forgetGroupItems(); AppReadingOrder.forget()
             return ObjectNavigator.groupItems(AXReplay.root!).compactMap { AXReplay.id(of: $0) }
         }
         expect(order(), [1, 4, 3, 5], "the app's order, where the group stands")

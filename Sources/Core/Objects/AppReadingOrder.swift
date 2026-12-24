@@ -20,7 +20,7 @@ package enum AppReadingOrder {
         // Only the same items in another order: anything missing or new would lose an item from the cursor's way.
         guard asked.count == kids.count, !zip(asked, kids).allSatisfy({ $0.isSame($1) }),
               Set(asked.map(ElementKey.init)) == Set(kids.map(ElementKey.init)) else { return nil }
-        if let known = answers.first(where: { $0.container.isSame(e) && Date().timeIntervalSince($0.at) < ObjectNavigator.groupCacheSeconds
+        if let known = answers.first(where: { $0.container.isSame(e) && Date().timeIntervalSince($0.at) < keptSeconds
             && $0.asked.count == asked.count && zip($0.asked, asked).allSatisfy { $0.isSame($1) } }) {
             return known.isRequest ? asked : nil
         }
@@ -33,9 +33,12 @@ package enum AppReadingOrder {
         return isRequest ? asked : nil
     }
 
-    /// The last few containers asked, so that stepping along one does not read every frame in it at each key.
+    /// The last few containers asked. The order itself is asked again each time; only whether it goes against the screen is
+    /// kept, as that reads a role and a frame for every child. Kept through focus changes too, as the focus follows the
+    /// cursor: walks after a pause took 69 ms on a page of 64 items (24 Dec 2026).
+    private static let keptSeconds: TimeInterval = 10
     private static var answers: [(container: AXUIElement, asked: [AXUIElement], isRequest: Bool, at: Date)] = []
-    static func forget() { answers = [] }
+    package static func forget() { answers = [] }
 
     /// Whether items in this order go back up the screen, or back left along a line.
     nonisolated package static func goesAgainstScreen(_ frames: [CGRect?]) -> Bool {

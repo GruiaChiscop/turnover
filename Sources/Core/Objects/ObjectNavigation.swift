@@ -801,7 +801,7 @@ public final class ObjectNavigator {
     private static var groupCache: (container: AXUIElement, items: [AXUIElement], at: Date)?
     static var groupCacheSeconds: TimeInterval = 1.5
     /// The focus or the window moved: the next step walks afresh (called from the event handler).
-    public static func forgetGroupItems() { groupCache = nil; AppReadingOrder.forget() }
+    public static func forgetGroupItems() { groupCache = nil }
 
     private static func walkGroupItems(_ container: AXUIElement, stop: @escaping () -> Bool = { false }) -> [AXUIElement] {
         // A table or outline: its rows, as the app orders them, in one call. Walked and sorted by position, Mail's
