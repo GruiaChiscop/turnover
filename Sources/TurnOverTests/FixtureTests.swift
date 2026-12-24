@@ -599,8 +599,31 @@ func fixtureTests() {
         navigator.groupStep(forward: true)
         expect(navigator.reviewElement.flatMap { AXReplay.id(of: $0) }, 2)
         expect(navigator.landedByStep, true, "the item, not its text")
+        let keys = VoiceOverKeysPlugin(), before = API.focusObject
+        @MainActor func press(_ name: String, _ key: String) { keys.script(named: name)?.handler(KeyboardGesture(identifier: key)!) }
+        @MainActor func at() -> Int? { navigator.reviewElement.flatMap { AXReplay.id(of: $0) } }
+        API.setFocusObject(ObjectFactory.make(AXReplay.element(2)), ancestors: [])
+        defer { API.setFocusObject(before, ancestors: []) }
+        press("vo_groupStart", "kb:turnover+home")
+        expect(at(), 1, "VO-Home: the first item, not the start of the text")
+        press("vo_down", "kb:turnover+downArrow")
+        expect(at(), 2)
+        press("vo_groupEnd", "kb:turnover+end")
+        expect(at(), 3, "VO-End: the last item")
+        press("vo_previous", "kb:turnover+leftArrow")
+        press("vo_down", "kb:turnover+downArrow")
+        expect(at(), 3, "VO-Down: the item below, not the next line")
+        press("vo_previous", "kb:turnover+leftArrow")
         navigator.interact()
         expect(navigator.landedByStep, false, "gone into: VO-Left and VO-Right move in the text")
+        press("vo_groupStart", "kb:turnover+home")
+        expect(at(), 2, "and VO-Home stays in it")
+        // Tab or a click into a text after a step elsewhere: in the text.
+        navigator.groupEdge(last: false)
+        expect(navigator.landedByStep, true)
+        navigator.followed = nil
+        navigator.focusMoved(to: AXReplay.element(2), pid: AXReplay.element(2).pid)
+        expect(navigator.landedByStep, false, "the person went into the text")
     }
     // System Settings' panes, macOS 27 (29 Oct 2026): 40 of a window's 169 elements, the focused button among them, give
     // no AXWindow, only a parent. Review took its bounds from AXWindow alone and said "nothing to review" at every step.

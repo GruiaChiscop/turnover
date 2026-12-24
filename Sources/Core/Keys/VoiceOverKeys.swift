@@ -180,6 +180,12 @@ public final class VoiceOverKeysPlugin: GlobalPlugin {
             if let s = appInteract("app_stopInteracting") { s.handler(g); return }
             if config.general.navigateByGroups { ObjectNavigator.shared.stopInteracting() } else { ObjectNavigator.shared.parent() }
         }
+        // The text the keyboard and the cursor are in. One reached by a step is an item until it is gone into: VO-Home and
+        // VO-End stayed in a text editor VO-Right had come to (Accessibility Lab, 24 Dec 2026).
+        func textGoneInto() -> TurnOverObject? {
+            guard let f = API.focusObject, f.hasNavigableText, ObjectNavigator.shared.isWithin(f.element), !ObjectNavigator.shared.landedByStep else { return nil }
+            return f
+        }
         // VO-Up and VO-Down: the previous and next line in text or a page; elsewhere the item above or below.
         for (name, down) in [("up", false), ("down", true)] {
             add(name, down ? String(localized: "Next line in text; elsewhere the item below (VO-Down)", comment: "A command, as the key list and keyboard help say it")
@@ -192,7 +198,7 @@ public final class VoiceOverKeysPlugin: GlobalPlugin {
                 if let s = API.focusObject?.script(named: down ? "terminal_reviewNext" : "terminal_reviewPrevious") { s.handler(g); return }
                 let key = KeyboardGesture(identifier: down ? "kb:downArrow" : "kb:upArrow")!
                 if let d = API.focusTreeInterceptor, !d.passThrough, ObjectNavigator.shared.isWithin(d.webArea), let s = d.script(named: scriptName) { s.handler(key); return }
-                if let f = API.focusObject, f.hasNavigableText, ObjectNavigator.shared.isWithin(f.element), let s = f.script(named: "caret_moveByLine") { s.handler(key); return }
+                if let f = textGoneInto(), let s = f.script(named: "caret_moveByLine") { s.handler(key); return }
                 ObjectNavigator.shared.verticalStep(down: down)
             }
         }
@@ -210,9 +216,7 @@ public final class VoiceOverKeysPlugin: GlobalPlugin {
                 if let d = API.focusTreeInterceptor, d.deferNavigationReading(scriptNamed: scriptName, gesture: g) { return }
                 if let d = API.focusTreeInterceptor, !d.passThrough, ObjectNavigator.shared.isWithin(d.webArea),
                    let s = d.script(named: scriptName) { s.handler(g); return }
-                if Self.inTextArea() || (API.focusObject?.hasNavigableText ?? false), let f = API.focusObject, ObjectNavigator.shared.isWithin(f.element) {
-                    Self.textEdge(f, last: last, visible: visible); return
-                }
+                if let f = textGoneInto() { Self.textEdge(f, last: last, visible: visible); return }
                 ObjectNavigator.shared.groupEdge(last: last)
             }
         }

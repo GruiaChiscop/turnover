@@ -70,6 +70,9 @@ public final class ObjectNavigator {
             while let x = p, hops < 10 { if x.isSame(f.element) { inside = true; break }; p = x.element(kAXParentAttribute); hops += 1 }
             if !inside { Log.io("review: the focus moved on to \(e.role) after following the cursor; the cursor stays"); return }
         }
+        // The person went to another item (Tab, a click): if it is a text, they are in it. Not so for the focus TurnOver
+        // itself put where the cursor stepped.
+        if landedByStep, followed.map({ Date().timeIntervalSince($0.at) < 1.5 }) != true, current.map({ Self.sameControl($0, e) }) != true { landedByStep = false }
         current = e; currentPid = pid; labelSource = nil; heldList = nil
         remember(e)
     }
@@ -1090,6 +1093,7 @@ public final class ObjectNavigator {
         let items = Self.groupItems(container)
         guard let target = last ? items.last(where: { $0.role != Self.lazyRole || !Self.isUnplaced($0) }) : items.first else { Tones.edge(); return }
         land(on: target)
+        landedByStep = true
     }
 
     /// VO-Command-Home and VO-Command-End: the first or last item of the window.
@@ -1099,6 +1103,7 @@ public final class ObjectNavigator {
         let items = Self.groupItems(w)
         guard let target = last ? items.last : items.first else { Tones.edge(); return }
         land(on: target)
+        landedByStep = true
     }
 
     /// The next or previous element of a kind in the window, in reading order, from the cursor (VO-Command-H and
@@ -1230,6 +1235,7 @@ public final class ObjectNavigator {
         }
         guard let best = candidates.min(by: { $0.1 < $1.1 })?.0 else { Tones.edge(); return }
         land(on: best)
+        landedByStep = true
     }
 
     /// VO-J: the linked item (Mail's message list to the message), from the item's AXLinkedUIElements.
