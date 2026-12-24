@@ -144,7 +144,6 @@ public enum SettingsBridge {
     }
 
     static func configuredReaderLeads(_ bundle: String, apps: Config.Applications) -> Bool {
-        guard !LeadPolicy.prefersVoiceOver(bundle) else { return false }
         if Games.leads(bundle) {
             return LeadPolicy.leads(.init(gameLeads: true, pin: nil, leadMode: apps.effectiveLeadMode,
                                           supported: true, inVoiceOverList: apps.effectiveVoiceOverBundles.contains(bundle),

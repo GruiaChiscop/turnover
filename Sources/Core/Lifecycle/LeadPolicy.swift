@@ -5,11 +5,6 @@
 import Foundation
 
 nonisolated public enum LeadPolicy {
-    /// macOS owns these destinations whenever VoiceOver is available to read them.
-    public static func prefersVoiceOver(_ bundle: String) -> Bool {
-        bundle == "com.apple.systempreferences" || bundle == "com.apple.VoiceOverUtility"
-    }
-
     nonisolated public struct Inputs {
         public var gameLeads: Bool        // a game TurnOver reads (Steam, a bottle)
         public var pin: Bool?             // switched by hand for this app (the layer's T): on, off, or not touched

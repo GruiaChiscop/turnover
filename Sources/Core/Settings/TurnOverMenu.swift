@@ -541,9 +541,6 @@ public final class TurnOverMenu {
     }
 
     package func thisAppReaderItem(name: String, bundle: String) -> MenuItem {
-        if LeadPolicy.prefersVoiceOver(bundle) {
-            return MenuItem("VoiceOver reads \(name)", .select {})
-        }
         let turnOver = readsApp?(bundle) ?? SettingsBridge.configuredReaderLeads(bundle, apps: config.applications)
         let reader = turnOver ? "TurnOver" : "VoiceOver", other = turnOver ? "VoiceOver" : "TurnOver"
         // 10 Dec 2026: a temporary menu takeover can differ from the reader this row names.
@@ -798,7 +795,7 @@ public final class TurnOverMenu {
     private func applicationItems() -> [MenuItem] {
         // Each app is in one list or another, so where it is says who reads it (docs/MENU-PLAN.md).
         var items: [MenuItem] = []
-        if let app = AppRequest.frontApp, let bundle = app.bundleIdentifier, !LeadPolicy.prefersVoiceOver(bundle) {
+        if let app = AppRequest.frontApp, let bundle = app.bundleIdentifier {
             let turnOver = readsApp?(bundle) ?? SettingsBridge.configuredReaderLeads(bundle, apps: config.applications)
             let reader = turnOver ? "TurnOver" : "VoiceOver", other = turnOver ? "VoiceOver" : "TurnOver"
             let front = app.localizedName ?? String(localized: "The app in front", comment: "The application in front, when it has no name")
@@ -842,7 +839,7 @@ public final class TurnOverMenu {
             }
         }))
         let supported = (Edition.supportedApps + Edition.devApps).filter { a in
-            !LeadPolicy.prefersVoiceOver(a.bundle) && !SettingsBridge.configuredReaderLeads(a.bundle, apps: apps) && NSWorkspace.shared.urlForApplication(withBundleIdentifier: a.bundle) != nil
+            !SettingsBridge.configuredReaderLeads(a.bundle, apps: apps) && NSWorkspace.shared.urlForApplication(withBundleIdentifier: a.bundle) != nil
         }
         items.append(MenuItem(supported.count == 1 ? "Read by VoiceOver, supported, 1 app" : "Read by VoiceOver, supported, \(String(supported.count)) apps", .submenu {
             supported.isEmpty ? [MenuItem("None: TurnOver reads them all", .action {})] : supported.map { a in
@@ -850,7 +847,7 @@ public final class TurnOverMenu {
                          hint: String(localized: "Return gives it to TurnOver", comment: "A hint in the TurnOver menu"))
             }
         }, hint: "Apps TurnOver works with, which VoiceOver reads for now"))
-        let others = installed.filter { !Edition.isVerified($0.0) && !LeadPolicy.prefersVoiceOver($0.0) && !SettingsBridge.configuredReaderLeads($0.0, apps: apps) }
+        let others = installed.filter { !Edition.isVerified($0.0) && !SettingsBridge.configuredReaderLeads($0.0, apps: apps) }
         items.append(MenuItem("Other apps on this Mac, \(String(others.count))", .submenu {
             others.sorted { $0.1.lowercased() < $1.1.lowercased() }.map { a in
                 MenuItem(verbatim: a.1, move(a.0, toTurnOver: true), hint: String(localized: "Not yet checked with TurnOver; it may read badly. Return gives it to TurnOver", comment: "A hint in the TurnOver menu"))

@@ -343,7 +343,6 @@ public struct Config: Codable {
         public var handsOverAtLaunch: Bool { !perAppReaders || automaticHandOver }
         /// Whether the saved lists give `bundle` to TurnOver in the current mode (not pins or games: LeadWatcher).
         public func listedForTurnOver(_ bundle: String) -> Bool {
-            guard !LeadPolicy.prefersVoiceOver(bundle) else { return false }
             switch effectiveLeadMode {
             case "voiceover": return false
             case "everywhere": return !effectiveVoiceOverBundles.contains(bundle)
@@ -355,7 +354,6 @@ public struct Config: Codable {
         }
         /// Saves `bundle` as TurnOver's or VoiceOver's in the current mode's own list (none in VoiceOver everywhere).
         public mutating func give(_ bundle: String, toTurnOver: Bool) {
-            guard !LeadPolicy.prefersVoiceOver(bundle) else { return }
             switch leadMode {
             case "voiceover": return
             case "everywhere":

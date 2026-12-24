@@ -407,7 +407,7 @@ final class LeadWatcher {
         let bundle = Self.readerBundle(app)
         let available = HandOver.voiceOverReading || gameAtToggle != nil
         guard available else { return false }
-        if LeadPolicy.prefersVoiceOver(bundle) || SystemPrompts.isProtected(app.processIdentifier) { return true }
+        if SystemPrompts.isProtected(app.processIdentifier) { return true }
         return app.activationPolicy != .regular && bundle != Bundle.main.bundleIdentifier
             && gameAtToggle == nil && !LeadPolicy.turnsVoiceOverOff(bundle: bundle)
     }
@@ -439,12 +439,14 @@ final class LeadWatcher {
 
     func shouldLead(_ bundle: String) -> Bool {
         if suspended { return false }
-        if LeadPolicy.prefersVoiceOver(bundle), !Coexist.on || HandOver.voiceOverReading || gameAtToggle != nil { return false }
         // A direct app: TurnOver's key tap sends its keys, so TurnOver leads (and says nothing there).
         if config.applications.directApps.contains(bundle) { return InputAccess.granted }
         if bundle == Bundle.main.bundleIdentifier { return false }
         // TurnOver's own Settings window is always TurnOver's to read (18 Oct 2026).
         if bundle == "com.turnover.settings" { return !suspended }
+        // VoiceOver Utility is VoiceOver's own: TurnOver taking it muted VoiceOver for every app sharing its mute
+        // (18 Oct 2026).
+        if bundle == "com.apple.VoiceOverUtility" { return Coexist.on && gameAtToggle == nil && !HandOver.voiceOverReading }
         // With VoiceOver off by hand or missing, TurnOver covers every app (19 Oct 2026).
         // When a listed app owns the off switch, the next app's usual reader decides the hand-back.
         if Coexist.on, gameAtToggle == nil, !HandOver.voiceOverReading { return true }
@@ -1258,7 +1260,7 @@ final class LeadWatcher {
         }
         let name = app.localizedName ?? bundle
         guard !locked, !systemOwnsForeground(app) else { return }
-        guard !LeadPolicy.prefersVoiceOver(bundle), !MenuAnywhere.shared.recoverPermissions() else { return }
+        guard !MenuAnywhere.shared.recoverPermissions() else { return }
         let toTurnOver = wanted ?? !shouldLead(bundle)
         // Saved in the mode's own list: TurnOver's apps, or (everywhere) the apps VoiceOver keeps.
         if config.applications.leadMode == "voiceover" {

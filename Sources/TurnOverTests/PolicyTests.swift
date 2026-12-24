@@ -801,19 +801,18 @@ func policyTests() {
             check(!ShortcutPractice.isDue(settingsExisted: true, defaults: defaults), "replaying leaves the completion marker set")
         }
     }
-    test("CoExist onboarding: a new install gives TurnOver ordinary apps and VoiceOver system settings") {
+    test("CoExist onboarding: a new install gives TurnOver every app, System Settings too") {
         withCoexistOnboardingDefaults { defaults in
-            let settings = CoexistOnboarding.firstRunSettings(defaults: defaults, supported: true)
+            var settings = CoexistOnboarding.firstRunSettings(defaults: defaults, supported: true)
             check(defaults.bool(forKey: "coexist"), "CoExist is enabled")
             expect(settings.applications.leadBundles, approvedCoexistApps)
             check(settings.applications.switchesAsAppsChange, "automatically switch readers")
             check(approvedCoexistApps.allSatisfy { settings.applications.listedForTurnOver($0) }, "TurnOver leads in the approved apps")
             expect(settings.applications.effectiveLeadMode, "everywhere")
             check(settings.applications.listedForTurnOver("com.apple.Notes"), "TurnOver also leads outside the starter list")
-            for bundle in ["com.apple.systempreferences", "com.apple.VoiceOverUtility"] {
-                check(LeadPolicy.prefersVoiceOver(bundle), "protect \(bundle)")
-                check(!settings.applications.listedForTurnOver(bundle), "VoiceOver reads \(bundle)")
-            }
+            check(settings.applications.listedForTurnOver("com.apple.systempreferences"), "System Settings is an app like the others")
+            settings.applications.give("com.apple.systempreferences", toTurnOver: false)
+            check(!settings.applications.listedForTurnOver("com.apple.systempreferences"), "and can be given to VoiceOver")
             check(!CoexistOnboarding.takeUpdatePage(settingsExisted: true, build: "26", defaults: defaults, supported: true),
                   "a relaunch after the new welcome does not show the update page")
         }
