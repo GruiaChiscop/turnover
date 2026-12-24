@@ -51,18 +51,18 @@ open class TurnOverObject: ScriptableObject {
     /// own, for which only the system's words ("list", "collection", Safari's "tab group") say what they are.
     private lazy var containerWords: String? = {
         if axRole == ObjectNavigator.lazyRole { return element.string(kAXRoleDescriptionAttribute) }
-        if role == .treeViewItem, !Self.isInTree(element) { return Role.listItem.displayString }
+        if role == .treeViewItem, !isInTree { return Role.listItem.displayString }
         if role == .treeView {
-            let rows = element.attributeValuesResult(kAXRowsAttribute, index: 0, maxValues: 8).value as? [AXUIElement] ?? []
-            if !rows.isEmpty, !rows.contains(where: { Self.isInTree($0) }) { return Role.list.displayString }
+            let rows = element.attributeValuesResult(kAXRowsAttribute, index: 0, maxValues: 20).value as? [AXUIElement] ?? []
+            if !rows.isEmpty, !rows.contains(where: { Self.opens($0) }) { return Role.list.displayString }
         }
         return nil
     }()
-    /// A row under another, or one that opens.
-    private static func isInTree(_ row: AXUIElement) -> Bool {
-        (row.int("AXDisclosureLevel") ?? 0) > 0 || row.attr("AXDisclosing") as? Bool == true
-            || row.attributeSettableResult("AXDisclosing").value == true
-    }
+    /// Whether the person can open and close a row. A level or an open row does not tell: a sidebar's sections are rows
+    /// that are always open, with their items a level under them (System Settings, macOS 27.2, 24 Dec 2026).
+    private static func opens(_ row: AXUIElement) -> Bool { row.attributeSettableResult("AXDisclosing").value == true }
+    /// A row that opens, or one that came from a row that does.
+    private lazy var isInTree: Bool = Self.opens(element) || element.element("AXDisclosedByRow").map { Self.opens($0) } == true
     /// A plugin profile's name and role for this element, if one applies (PLUGIN-GUIDE.md).
     public private(set) lazy var profileLabel: (String?, String?)? = ProfileStore.shared.label(for: element, pid: pid)
 
@@ -451,7 +451,7 @@ open class TurnOverObject: ScriptableObject {
     private lazy var _positionInfo: PositionInfo? = {
         guard [.listItem, .tableRow, .treeViewItem, .tab, .menuItem, .checkMenuItem, .radioMenuItem, .radioButton, .dockItem].contains(role) else { return nil }
         var p = PositionInfo()
-        if role == .treeViewItem, let level = element.int("AXDisclosureLevel"), level > 0 { p.level = level + 1 }   // NVDA-style: the top level goes without saying
+        if role == .treeViewItem, let level = element.int("AXDisclosureLevel"), level > 0, isInTree { p.level = level + 1 }   // NVDA-style: the top level goes without saying
         if let parent = element.element(kAXParentAttribute) {
             let attr = parent.role == "AXTable" || parent.role == "AXOutline" ? "AXRows" : kAXChildrenAttribute
             if let count = parent.attributeValueCountResult(attr).value, count > 0 {

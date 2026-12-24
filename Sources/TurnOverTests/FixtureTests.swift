@@ -548,10 +548,18 @@ func fixtureTests() {
         navigator.groupStep(forward: true)
         expect(navigator.reviewElement.flatMap { AXReplay.id(of: $0) }, 12)
         check(AXReplay.actions.contains { $0.id == 12 && $0.action == "AXScrollToVisible" }, "shown, so that the next items come")
-        // A row under another makes it a tree.
+        // A sidebar's section: always open, its items a level under it (System Settings).
+        fixture.nodes[7].attrs["AXDisclosing"] = .bool(true)
         fixture.nodes[8].attrs["AXDisclosureLevel"] = .number(1)
-        AXReplay.load(fixture); ObjectNavigator.forgetGroupItems()
+        fixture.nodes[8].attrs["AXDisclosedByRow"] = .element(7)
+        AXReplay.load(fixture)
+        expect(ObjectFactory.make(AXReplay.element(6)).roleText, "list", "sections are no tree")
+        expect(ObjectFactory.make(AXReplay.element(8)).positionInfo?.level, nil, "nor are their items at a level")
+        // One that the person can close is.
+        fixture.nodes[7].attrs["AXReplayReadOnlyAttributes"] = nil
+        AXReplay.load(fixture)
         expect(ObjectFactory.make(AXReplay.element(6)).roleText, nil, "a real tree keeps its role")
+        expect(ObjectFactory.make(AXReplay.element(8)).positionInfo?.level, 2)
     }
     // System Settings' panes, macOS 27 (29 Oct 2026): 40 of a window's 169 elements, the focused button among them, give
     // no AXWindow, only a parent. Review took its bounds from AXWindow alone and said "nothing to review" at every step.
