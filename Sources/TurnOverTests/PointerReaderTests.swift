@@ -36,14 +36,8 @@ func pointerReaderTests() {
         check(!said.contains("hunter2"), "the password is not in what is said")
     }
 
-    test("pointer reader: a group says how many items it holds") {
-        let s = snap("AXToolbar") { $0.title = "Main"; $0.isGroup = true; $0.groupItemCount = 6 }
-        expect(PointerReader.compose(s), "Main, toolbar, \(Phrases.items(6))")
-    }
-
-    test("pointer reader: a group not counted in time is said without a count") {
-        let s = snap("AXToolbar") { $0.title = "Main"; $0.isGroup = true; $0.groupItemCount = nil }
-        expect(PointerReader.compose(s), "Main, toolbar")
+    test("pointer reader: a group is said without a number") {
+        expect(PointerReader.compose(snap("AXToolbar") { $0.title = "Main" }), "Main, toolbar")
     }
 
     test("pointer reader: nothing to say falls back to the role word") {

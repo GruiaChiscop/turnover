@@ -34,9 +34,6 @@ nonisolated package struct PointerSnapshot: Sendable, Equatable {
     package var enabled = true
     package var selected = false
     package var expanded: Bool?
-    /// What a group holds, when it was counted in time.
-    package var groupItemCount: Int?
-    package var isGroup = false
 
     package var isSecure: Bool { subrole == "AXSecureTextField" }
 }
@@ -57,14 +54,13 @@ nonisolated package enum PointerReader {
     /// Containers with nothing to say of their state when the app calls them disabled.
     private static let neverUnavailable: Set<String> = ["AXList", "AXGroup", "AXScrollArea", "AXSplitGroup", "AXStaticText", "AXImage",
         "AXToolbar", "AXTable", "AXOutline", "AXWindow", "AXWebArea", "AXLayoutArea", "AXLayoutItem", "AXUnknown", "AXCell", "AXRow", "AXTabGroup"]
-    private static let groupRoles: Set<String> = ["AXToolbar", "AXBrowser", "AXTabGroup", "AXRadioGroup", "AXGrid", ObjectNavigator.lazyRole]
     private static let longestValue = 300
     /// How long one accessibility question may take before the app is given up on.
     static let messagingTimeout: Float = 0.3
 
     // MARK: Words
 
-    /// The spoken text: name, role, value, states, and a group's count.
+    /// The spoken text: name, role, value and states.
     package static func compose(_ s: PointerSnapshot) -> String {
         // A text is its words ("Home", not "Home, text"). Never a secure field's.
         if s.axRole == "AXStaticText", !s.isSecure, !s.value.isEmpty { return s.value }
@@ -78,7 +74,6 @@ nonisolated package enum PointerReader {
         if !s.isSecure, !silentValues.contains(s.axRole), !s.value.isEmpty, s.value != name,
            !(s.number != nil && numberStates.contains(s.axRole)) { parts.append(s.value) }
         parts.append(contentsOf: stateWords(s))
-        if let n = s.groupItemCount, s.isGroup { parts.append(Phrases.items(n)) }
         if parts.isEmpty { return role }
         return parts.joined(separator: ", ")
     }
@@ -116,21 +111,11 @@ nonisolated package enum PointerReader {
 
     // MARK: Reading
 
-    /// The reading of an element, or nil when the deadline has already gone. Runs on the lookup queue. `countsGroups`
-    /// is the "moves by groups" setting, read on main by the caller.
-    package static func read(_ e: AXUIElement, deadline: Date, countsGroups: Bool = true) -> PointerReading? {
+    /// The reading of an element, or nil when the deadline has already gone. Runs on the lookup queue.
+    package static func read(_ e: AXUIElement, deadline: Date) -> PointerReading? {
         guard Date() < deadline else { return nil }
         AXUIElementSetMessagingTimeout(e, messagingTimeout)
-        var s = snapshot(e)
-        if countsGroups, Date() < deadline, isGroup(e, s) {
-            s.isGroup = true
-            // The children, in one question: not the keyboard's walk of every item, which a pointer sweep cannot wait on.
-            var count: CFIndex = 0
-            // A lazy list counts only what it has loaded, and a scroll area its bars too: no number, as by the keys.
-            if s.axRole != "AXScrollArea", s.axRole != ObjectNavigator.lazyRole,
-               AXUIElementGetAttributeValueCount(e, kAXChildrenAttribute as CFString, &count) == .success, Date() < deadline { s.groupItemCount = count }
-        }
-        return PointerReading(element: e, text: compose(s))
+        return PointerReading(element: e, text: compose(snapshot(e)))
     }
 
     private static func snapshot(_ e: AXUIElement) -> PointerSnapshot {
@@ -156,14 +141,5 @@ nonisolated package enum PointerReader {
         s.selected = (a[kAXSelectedAttribute] as? Bool) ?? false
         s.expanded = a[kAXExpandedAttribute] as? Bool
         return s
-    }
-
-    /// A group the way the keyboard path has it, from what is already read: a listed container, or a named layout one
-    /// holding two or more items. A table, list, outline or web page is said as itself.
-    private static func isGroup(_ e: AXUIElement, _ s: PointerSnapshot) -> Bool {
-        if groupRoles.contains(s.axRole) { return true }
-        guard ObjectNavigator.layoutRoles.contains(s.axRole), !s.title.isEmpty || !s.description.isEmpty else { return false }
-        var count: CFIndex = 0
-        return AXUIElementGetAttributeValueCount(e, kAXChildrenAttribute as CFString, &count) == .success && count >= 2
     }
 }

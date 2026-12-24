@@ -173,7 +173,6 @@ public final class ObjectNavigator {
         let rows = heldRows
         Log.io("review: holding \(list.role) for a plugin: \(rows.count) rows")
         guard let first = rows.first else { Speech.speakMessage(String(localized: "empty", comment: "Spoken message")); return }
-        Speech.speakMessage(Phrases.items(rows.count))
         landRow(first, index: 0, count: rows.count)
         Hints.schedule(String(localized: "Up and Down move through it; Return chooses.", comment: "Spoken message"))
     }
@@ -1899,11 +1898,9 @@ public final class ObjectNavigator {
             return
         }
         var parts = Speech.objectPropertiesSpeech(obj, reason: .query)
-        // A group, the VoiceOver way: what it holds ("tool bar, 6 items"), and how to go in.
+        // A group, the VoiceOver way: what it is, and how to go in. Not how many items it holds: VoiceOver gives no number,
+        // and counting asked about every element inside (300 ms for a group of 1,000; the owner, 24 Dec 2026).
         if config.general.movesByGroups, Self.isGroup(e), !["AXTable", "AXOutline", "AXList", "AXWebArea"].contains(e.role) {
-            // Not for a scroll area or a lazy list or grid: a lazy one holds only what is loaded ("8 items" of 29), and
-            // counting asks about every element inside. VoiceOver gives no number there (the owner, 24 Dec 2026).
-            if e.role != "AXScrollArea", e.role != Self.lazyRole { parts.append(Phrases.items(Self.groupItems(e).count)) }
             Speech.speakItem(parts.joined(separator: ", "))
             Hints.schedule(String(localized: "VO Shift Down goes in.", comment: "Spoken message"))
             return

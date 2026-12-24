@@ -93,7 +93,7 @@ selected or unselected text, and speaks nothing for a caret move its own script 
 
 Speech.speakObject in [Speech.swift](../Sources/Core/Speech/Speech.swift) builds the announcement from
 objectPropertiesSpeech (name, role, value, states, description, shortcut, position) and adds, for a list or table
-taking focus, its selected row, or, with nothing selected, its count: N items, nothing selected, or empty. A table or
+taking focus, its selected row, or "nothing selected", or "empty"; never how many it holds. A table or
 outline with no rows is empty even though its children are columns and a header. For a text field it adds the
 selection or the line at the caret. The same focus reported twice within half a second is said once.
 

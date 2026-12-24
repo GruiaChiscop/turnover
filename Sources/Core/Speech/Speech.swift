@@ -510,7 +510,7 @@ public enum Speech {
                     && obj.element.elements(kAXChildrenAttribute).contains { $0.role != "AXColumn" }
                 if !stillFilling {
                     parts.append(count == 0 ? String(localized: "empty", comment: "A list or table with nothing in it")
-                        : String(localized: "\(Phrases.items(count)), nothing selected", comment: "A list or table reached: %@ is the count of items"))
+                        : String(localized: "nothing selected", comment: "Spoken message"))
                 }
             }
         }

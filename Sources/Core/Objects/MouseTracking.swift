@@ -188,7 +188,6 @@ public enum MouseTracking {
         tracker.looked(at: p)
         lastLookAt = Date()
         let (g, id) = looks.begin()
-        let countsGroups = config.general.movesByGroups
         queue.async {
             let began = Date()
             var hit: AXUIElement?
@@ -199,7 +198,7 @@ public enum MouseTracking {
             var reading: PointerReading?
             if let hit, !blank {
                 let deadline = began.addingTimeInterval(watchdogAfter - readMargin)
-                reading = PointerReader.read(hit, deadline: deadline, countsGroups: countsGroups)
+                reading = PointerReader.read(hit, deadline: deadline)
                 if reading == nil { Log.warning("mouse tracking: the deadline was reached before reading (\(label))") }
                 else if Date() > deadline { Log.warning("mouse tracking: the reading ended past its deadline (\(label))") }
             }
