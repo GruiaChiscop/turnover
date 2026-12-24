@@ -795,26 +795,47 @@ public final class ObjectNavigator {
         // The last answer, reused while the VO cursor steps along the same container (each walk reads a frame for
         // every element: ~20k questions a key on Music's grid, 8 Oct 2026). Let go after a moment, or when the
         // focus or the window changes (`forgetGroupItems`).
-        if let c = groupCache, c.container.isSame(container), Date().timeIntervalSince(c.at) < groupCacheSeconds { return c.items }
+        if let known = cachedItems(of: container) { return known }
         let items = walkGroupItems(container)
-        groupCache = (container, items, Date())
+        keep(items, of: container)
         return items
+    }
+
+    private static func cachedItems(of container: AXUIElement) -> [AXUIElement]? {
+        guard let c = groupCache, c.container.isSame(container) else { return nil }
+        let age = Date().timeIntervalSince(c.at)
+        if age < groupCacheSeconds { return c.items }
+        // Where every item is one of the container's own children, the same children are the same items: one question
+        // instead of a walk. A plain stack of 1,000 texts stopped for 300 ms at a step each 1.5 s (24 Dec 2026).
+        guard age < 30, let kids = c.flat else { return nil }
+        let now = container.elements(kAXChildrenAttribute)
+        return now.count == kids.count && zip(now, kids).allSatisfy { $0.isSame($1) } ? c.items : nil
+    }
+
+    private static func keep(_ items: [AXUIElement], of container: AXUIElement) {
+        var flat: [AXUIElement]?
+        // Few items are walked in no time; the rows of a table have their own order in one call.
+        if items.count > 30, !["AXTable", "AXOutline"].contains(container.role) {
+            let kids = container.elements(kAXChildrenAttribute)
+            if Set(items.map(ElementKey.init)).isSubset(of: Set(kids.map(ElementKey.init))) { flat = kids }
+        }
+        groupCache = (container, items, flat, Date())
     }
 
     /// The same, for a walk that must stop when `stop` says so (a VO-J press out of its time: the group walk could ask
     /// 2,500 elements past the press's budget, Codex, 8 Nov 2026). A walk that stopped part way isn't kept for the
     /// steps after it.
     package static func groupItems(_ container: AXUIElement, stoppingWhen stop: @escaping () -> Bool) -> [AXUIElement] {
-        if let c = groupCache, c.container.isSame(container), Date().timeIntervalSince(c.at) < groupCacheSeconds { return c.items }
+        if let known = cachedItems(of: container) { return known }
         var stopped = false
         let items = walkGroupItems(container) {
             if stop() { stopped = true }
             return stopped
         }
-        if !stopped { groupCache = (container, items, Date()) }
+        if !stopped { keep(items, of: container) }
         return items
     }
-    private static var groupCache: (container: AXUIElement, items: [AXUIElement], at: Date)?
+    private static var groupCache: (container: AXUIElement, items: [AXUIElement], flat: [AXUIElement]?, at: Date)?
     static var groupCacheSeconds: TimeInterval = 1.5
     /// The focus or the window moved: the next step walks afresh (called from the event handler).
     public static func forgetGroupItems() { groupCache = nil }
@@ -829,6 +850,7 @@ public final class ObjectNavigator {
         }
         var out: [AXUIElement] = []
         var columnOf: [CGRect?] = []
+        var placeOf: [Int: CGRect] = [:]   // of the texts, read along with their words
         var visited = 0
         let win = TurnOverObject.frame(container.role == "AXWindow" ? container : (container.element(kAXWindowAttribute) ?? container))
         // A column: unnamed layout that runs most of the window's height but not its width (WhatsApp's sidebar, chats
@@ -859,6 +881,18 @@ public final class ObjectNavigator {
                 guard !stop() else { return }
                 let role = c.role
                 if skippedRoles.contains(role) || role == "?" { continue }
+                // A text: its words and its place in one question, not the dozen the rest take (24 Dec 2026).
+                if role == "AXStaticText" {
+                    let a = c.attrs([kAXValueAttribute, kAXDescriptionAttribute, kAXPositionAttribute, kAXSizeAttribute])
+                    let words = ((a[kAXValueAttribute] as? String) ?? "") + ((a[kAXDescriptionAttribute] as? String) ?? "")
+                    guard !words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
+                    placeOf[out.count] = Self.frame(position: a[kAXPositionAttribute], size: a[kAXSizeAttribute])
+                    out.append(c); columnOf.append(column); continue
+                }
+                // A long list is a stop whatever is in it: its thousands of children are not fetched to step past it.
+                if groupRoles.contains(role) || role == "AXScrollArea", (c.attributeValueCountResult(kAXChildrenAttribute).value ?? 0) > 6 {
+                    out.append(c); columnOf.append(column); continue
+                }
                 // A segmented control (Finder's Back/Forward, its four views): its segments are the items, as on
                 // screen, rather than a group of two to go into ("unknown, 4 items").
                 let kids = c.elements(kAXChildrenAttribute)
@@ -870,7 +904,7 @@ public final class ObjectNavigator {
                     out.append(contentsOf: kids); columnOf.append(contentsOf: kids.map { _ in column }); continue
                 }
                 if isGroup(c) { out.append(c); columnOf.append(column); continue }
-                if !descends(c) || c.elements(kAXChildrenAttribute).isEmpty { if isItem(c) { out.append(c); columnOf.append(column) }; continue }
+                if !descends(c) || kids.isEmpty { if isItem(c) { out.append(c); columnOf.append(column) }; continue }
                 if isItem(c), !layoutRoles.contains(role) { out.append(c); columnOf.append(column); continue }
                 let start = out.count
                 collect(c, depth + 1, column ?? (layoutRoles.contains(role) ? isColumn(c) : nil))
@@ -886,9 +920,9 @@ public final class ObjectNavigator {
         // The part of each that shows in the window: a long list reports its whole scrolled height (Mail's
         // messages: 39,306 points), which put it after everything level with it.
         var frames: [CGRect?] = []
-        for e in out {
+        for (i, e) in out.enumerated() {
             if stop() { return out }
-            guard let f = TurnOverObject.frame(e) else { frames.append(nil); continue }
+            guard let f = placeOf[i] ?? TurnOverObject.frame(e) else { frames.append(nil); continue }
             guard let w = win else { frames.append(f); continue }
             let c = f.intersection(w)
             frames.append(c.isNull || c.isEmpty ? f : c)
@@ -988,15 +1022,39 @@ public final class ObjectNavigator {
         }
         // Still far away: nothing to stop on ("0 items").
         while let last = items.last, items.count > 1, last.role == Self.lazyRole, Self.isUnplaced(last) { items.removeLast() }
-        let j: Int
+        var j: Int
+        let isCollection = Self.isCollectionSection(container)
         if cur.isSame(container) { j = forward ? 0 : items.count - 1 }
         else if let i = indexIn(items, of: cur) { j = i + (forward ? 1 : -1) }
         else { j = forward ? 0 : items.count - 1 }
+        // The end of what a collection view has loaded is not its end: its items name their neighbour, loaded or not.
+        if isCollection, !items.indices.contains(j), let beside = Self.neighbour(of: cur, in: container, forward: forward) {
+            Self.show(beside)
+            items = Self.groupItems(container)
+            let inside = items.indices.filter { indexIn([beside], of: items[$0]) != nil }
+            if let found = forward ? inside.first : inside.last { j = found }
+        }
         guard items.indices.contains(j) else { Tones.edge(); Log.io("review: edge of the group"); return }
         if items[j].role == Self.lazyRole { Self.fill(items[j], from: [j + 1, j - 1].filter(items.indices.contains).map { items[$0] }) }
         land(on: items[j])
         landedByStep = true
         if container.role == Self.lazyRole { Self.show(items[j]) }
+    }
+
+    /// The items of an AppKit collection view, of which only those near the part on screen are loaded (20 of 10,000,
+    /// macOS 27.2, 24 Dec 2026).
+    private static func isCollectionSection(_ e: AXUIElement) -> Bool {
+        e.role == "AXList" && e.string(kAXSubroleAttribute) == "AXSectionList"
+    }
+
+    /// The item after or before the one that holds `e` in a collection view.
+    private static func neighbour(of e: AXUIElement, in section: AXUIElement, forward: Bool) -> AXUIElement? {
+        var item = e; var hops = 0
+        while let up = item.element(kAXParentAttribute), hops < 25 {
+            if up.isSame(section) { return item.element(forward ? "AXNextContentSibling" : "AXPreviousContentSibling") }
+            item = up; hops += 1
+        }
+        return nil
     }
 
     /// A lazy list has its next items only once this one is on screen (they came within 10 ms, macOS 27.2, 24 Dec 2026).
@@ -1040,7 +1098,7 @@ public final class ObjectNavigator {
             moved = true
             _ = Poll.pumping(every: 0.01, limit: 0.05, done)
         }
-        if moved { groupCache = nil; Log.io("review: scrolled to the item, for a grid not laid out yet") }
+        if moved { groupCache = nil; Log.io("review: scrolled to an item, for what is not laid out yet") }
         return moved
     }
 
@@ -1093,6 +1151,20 @@ public final class ObjectNavigator {
     public func groupEdge(last: Bool) {
         guard let resolved = resolve({ $0.role == "AXWindow" ? $0 : groupContainer(of: $0) }, otherwise: { Tones.edge() }) else { return }
         let (_, container) = resolved
+        // A lazy list's own ends, not those of the part it has loaded: SwiftUI has an action for each, and the items are
+        // there as it returns (10,000 items, macOS 27.2, 24 Dec 2026).
+        // With the scroll of the step before still on its way, they came some 50 ms later.
+        if container.role == Self.lazyRole {
+            let edge = { let c = container.elements(kAXChildrenAttribute); return last ? c.last : c.first }
+            let before = edge()
+            if AXUIElementPerformAction(container, (last ? "AXScrollToBottom" : "AXScrollToTop") as CFString) == .success {
+                _ = Poll.pumping(every: 0.01, limit: 0.08) { edge().map { now in before.map { !now.isSame($0) } ?? true } ?? false }
+                Self.groupCache = nil
+            }
+        } else if Self.isCollectionSection(container),
+                  let end = container.elements(kAXChildrenAttribute).first?.element(last ? "AXLastContentSibling" : "AXFirstContentSibling") {
+            _ = Self.scroll(areaOf: container, to: end, until: { container.elements(kAXChildrenAttribute).contains { $0.isSame(end) } })
+        }
         let items = Self.groupItems(container)
         guard let target = last ? items.last(where: { $0.role != Self.lazyRole || !Self.isUnplaced($0) }) : items.first else { Tones.edge(); return }
         land(on: target)

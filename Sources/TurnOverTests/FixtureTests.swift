@@ -517,7 +517,8 @@ func fixtureTests() {
             node(9, "AXScrollArea", in: 0, 140, children: [10, 18]),
             node(10, "AXOpaqueProviderGroup", in: 9, 140, children: [11, 12],
                  more: ["AXSubrole": .string("AXOpaqueProviderList"), "AXRoleDescription": .string("list"),
-                        "AXPosition": .point(10, 0), "AXSize": .size(200, 900)]),   // all of it, scrolled away or not
+                        "AXPosition": .point(10, 0), "AXSize": .size(200, 900)],
+                 actions: ["AXScrollToTop", "AXScrollToBottom"]),   // all of it, scrolled away or not
             node(11, "AXStaticText", in: 10, 140, value: "Lazy 1", actions: ["AXScrollToVisible"]),
             node(12, "AXStaticText", in: 10, 160, value: "Lazy 2", actions: ["AXScrollToVisible"]),
             node(13, "AXGroup", in: 0, 200, children: [14, 15]),
@@ -548,6 +549,10 @@ func fixtureTests() {
         navigator.groupStep(forward: true)
         expect(navigator.reviewElement.flatMap { AXReplay.id(of: $0) }, 12)
         check(AXReplay.actions.contains { $0.id == 12 && $0.action == "AXScrollToVisible" }, "shown, so that the next items come")
+        navigator.groupEdge(last: true)
+        check(AXReplay.actions.contains { $0.id == 10 && $0.action == "AXScrollToBottom" }, "VO-End: the list's own end, not the loaded part's")
+        navigator.groupEdge(last: false)
+        check(AXReplay.actions.contains { $0.id == 10 && $0.action == "AXScrollToTop" }, "and VO-Home its start")
         // A sidebar's section: always open, its items a level under it (System Settings).
         fixture.nodes[7].attrs["AXDisclosing"] = .bool(true)
         fixture.nodes[8].attrs["AXDisclosureLevel"] = .number(1)
