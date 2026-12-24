@@ -658,13 +658,6 @@ package final class ClaudeAppModule: AppModule {
             set: { config.setAppSetting(ClaudeTranscript.bundleID, "readReplies", $0 ? "on" : "off") }))]
     }
 
-    /// Buttons are pressed by the keyboard. Accessibility's press reported success and did nothing on the answer
-    /// buttons under a reply ("Post all five" twice and "Yes, approve them" eight times, 11 Nov 2026, Claude
-    /// 5.1231.2, macOS 27.2) and on the sidebar's session rows (8 and 9 Nov 2026). Return on the same button, once
-    /// Tab had put the keyboard on it, worked at once each time. Other presses of the same kind of button went
-    /// through the same day ("Yes, add it"), so the press is ignored some of the time; why is not known.
-    // The session menu's AXPress likewise reported success without an observable effect on
-    // 14 Nov 2026; native Return opened its dialog. Use one confirmed key, with no action retry.
     /// 19 Nov 2026 (the owner's choice): Return in the prompt sent the message, and nothing said so. "sent" is spoken at once
     /// as a queued message, so it cuts nothing off; Claude's progress lines wait for idle speech and quiet keys
     /// (ClaudeProgressReadiness) and its bare "Running" is not said, so neither cuts it off. Claude's module only.
@@ -673,7 +666,13 @@ package final class ClaudeAppModule: AppModule {
         Speech.speakOnly(String(localized: "sent", comment: "Spoken when Return sends a message from Claude's prompt"))
     }
 
-    package override var rolesPressedByKeyboard: Set<String> { ["AXButton", "AXMenuItem"] }
+    /// The session menu's items: accessibility's press reported success without an observable effect on 14 Nov 2026;
+    /// native Return opened the dialog. One confirmed key, with no action retry.
+    /// Buttons were here too from 11 Nov 2026, when their press was at times ignored (Claude 5.1231.2, macOS 27.2; why is
+    /// not known). But first asking for the focus made the app put it elsewhere, or take an older message away with its
+    /// button, in the 200 ms before the press (24 Dec 2026). They are pressed at once again, as in NVDA. If a press that
+    /// reports success does nothing again, "AXButton" here brings the key back.
+    package override var rolesPressedByKeyboard: Set<String> { ["AXMenuItem"] }
 
     /// 17 Nov 2026 (log, three switches): Claude puts the keyboard in the destination's Prompt as it
     /// arrives. When that focus came after the unchanged-address settle had released the wait, its own

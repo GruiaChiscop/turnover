@@ -6,6 +6,11 @@ import TurnOverAX
 import AXFixtures
 import os
 
+/// An app whose buttons are pressed by the keyboard, as Claude's were until 24 Dec 2026.
+private final class KeyboardPressedModule: AppModule {
+    override var rolesPressedByKeyboard: Set<String> { ["AXButton"] }
+}
+
 private func activationPage(live: Bool, near: Bool = false, tail: Int = 0, duplicate: Bool = false, nativeFocus: Int = 0,
                             newOrder: [Int]? = nil, duplicateIdentifier: Bool = false,
                             duplicateLabel: String = "Yes, delete them") -> AXFixture {
@@ -117,12 +122,12 @@ func activationRecoveryTests() {
             }
         }
     }
-    test("activation recovery: Claude keyboard confirmation completes before recovery succeeds") {
+    test("activation recovery: keyboard confirmation completes before recovery succeeds") {
         withActivationPage { page, words in
             let moduleID = "pid.900020"
             let previousType = AppModuleHandler.shared.moduleType(for: moduleID)
             let previousPoster = KeyboardGesture.poster
-            AppModuleHandler.shared.register(ClaudeAppModule.self, for: moduleID)
+            AppModuleHandler.shared.register(KeyboardPressedModule.self, for: moduleID)
             let sent = Locked<[String]>([])
             KeyboardGesture.poster = { sent.value.append($0.identifier) }
             defer {
@@ -135,7 +140,7 @@ func activationRecoveryTests() {
             // A fresh copy may be needed to identify the control before requesting native focus.
             let revision = page.buffer.revision
             awaitQuiet()
-            check(AXReplay.sets.contains { $0.id == 20 && $0.attribute == kAXFocusedAttribute }, "Claude's keyboard path requested the recovered button")
+            check(AXReplay.sets.contains { $0.id == 20 && $0.attribute == kAXFocusedAttribute }, "the keyboard path requested the recovered button")
             expect(sent.value, [], "no Return before native focus confirms")
             expect(page.buffer.revision, revision, "recovery cannot publish success while its press is pending")
             AXReplay.load(activationPage(live: true, nativeFocus: 20))
@@ -145,40 +150,14 @@ func activationRecoveryTests() {
             check(!words().contains("nothing to activate"), "a completed key cancels the failure announcement")
         }
     }
-    // 24 Dec 2026: Enter on an older message's "Run in terminal", and on "Load earlier messages", said nothing at all.
-    test("activation recovery: a button taken away while the keyboard is put on it is found again") {
-        withActivationPage(tail: 12) { page, words in
-            let moduleID = "pid.900020"
-            let previousType = AppModuleHandler.shared.moduleType(for: moduleID)
-            let previousPoster = KeyboardGesture.poster
-            AppModuleHandler.shared.register(ClaudeAppModule.self, for: moduleID)
-            let sent = Locked<[String]>([])
-            KeyboardGesture.poster = { sent.value.append($0.identifier) }
-            defer {
-                KeyboardGesture.poster = previousPoster
-                if let previousType { AppModuleHandler.shared.register(previousType, for: moduleID) }
-                else { AppModuleHandler.shared.unregister(bundleIdentifier: moduleID) }
-            }
-            AXReplay.load(activationPage(live: false, tail: 12))
-            pressDeadButton(page)
-            check(AXReplay.sets.contains { $0.id == 10 && $0.attribute == kAXFocusedAttribute }, "the button is there, and asked to take the keyboard")
-            AXReplay.load(activationPage(live: true, tail: 12))
-            spinUntil { AXReplay.sets.contains { $0.id == 20 && $0.attribute == kAXFocusedAttribute } }
-            check(AXReplay.sets.contains { $0.id == 20 && $0.attribute == kAXFocusedAttribute }, "gone by the press: its replacement is looked for, with no second key")
-            AXReplay.load(activationPage(live: true, tail: 12, nativeFocus: 20))
-            awaitRecovery { !sent.value.isEmpty }
-            expect(sent.value, ["kb:enter"], "and pressed once")
-            check(!words().contains("nothing to activate"), "with no failure said")
-        }
-    }
-    test("activation recovery: Claude keyboard deadline reports failure and never presses late") {
+    test("activation recovery: keyboard deadline reports failure and never presses late") {
         // Keep the target in a small container so the shared deadline is spent waiting for
         // native focus. The tests above already exercise recovering through a long page.
         withActivationPage(longDeadline: false, tail: 12) { page, words in
             let moduleID = "pid.900020"
             let previousType = AppModuleHandler.shared.moduleType(for: moduleID)
             let previousPoster = KeyboardGesture.poster
-            AppModuleHandler.shared.register(ClaudeAppModule.self, for: moduleID)
+            AppModuleHandler.shared.register(KeyboardPressedModule.self, for: moduleID)
             let sent = Locked<[String]>([])
             KeyboardGesture.poster = { sent.value.append($0.identifier) }
             defer {
@@ -196,6 +175,21 @@ func activationRecoveryTests() {
             expect(sent.value, [], "focus arriving after the shared deadline cannot press")
             check(AXReplay.actions.filter { $0.action == "AXPress" }.isEmpty, "no late AX fallback either")
             expect(words().filter { $0 == "nothing to activate" }.count, 1, "failure is announced only once")
+        }
+    }
+    test("activation: a button in Claude is pressed at once, without asking for the focus first") {
+        withActivationPage(tail: 12) { page, _ in
+            let moduleID = "pid.900020"
+            let previousType = AppModuleHandler.shared.moduleType(for: moduleID)
+            AppModuleHandler.shared.register(ClaudeAppModule.self, for: moduleID)
+            defer {
+                if let previousType { AppModuleHandler.shared.register(previousType, for: moduleID) }
+                else { AppModuleHandler.shared.unregister(bundleIdentifier: moduleID) }
+            }
+            AXReplay.load(activationPage(live: false, tail: 12))
+            pressDeadButton(page)
+            expect(pressed(), [10], "pressed before the key's handler returns")
+            check(!AXReplay.sets.contains { $0.attribute == kAXFocusedAttribute }, "the app is given no focus to move")
         }
     }
     test("activation recovery: cached surviving ancestor finds a replacement far from the page end") {

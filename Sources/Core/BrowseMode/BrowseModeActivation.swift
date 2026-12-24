@@ -624,8 +624,8 @@ extension BrowseModeDocument {
                 // options" reported success and opened nothing, and Delete was out of reach (25 Oct 2026). Only once
                 // the keyboard is confirmed on it, so the Space can't go to whatever had the focus before; otherwise
                 // the press as before. Never both: one activation, so nothing is pressed twice.
-                // The same for a role the app's module names, with Return: the Claude app's buttons, whose press
-                // reported success and did nothing (11 Nov 2026; ClaudeAppModule.rolesPressedByKeyboard).
+                // The same for a role the app's module names, with Return: the Claude app's menu items, whose press
+                // reported success and did nothing (14 Nov 2026; ClaudeAppModule.rolesPressedByKeyboard).
                 let moduleRoles = AppModuleHandler.shared.appModule(for: x.pid).rolesPressedByKeyboard
                 if let key = Self.keyboardPress(role: role, moduleRoles: moduleRoles) {
                     if role == "AXPopUpButton", let holder = x.element(kAXParentAttribute), WebDateField.roles.contains(holder.role) { openingPicker = (x, Date()) }
@@ -671,16 +671,7 @@ extension BrowseModeDocument {
                         } else {
                             let r = AXUIElementPerformAction(x, kAXPressAction as CFString)
                             Log.io("browse mode: \(role) \"\(name)\": the keyboard didn't reach it; pressed → \(describeError(r))")
-                            guard r == .success else {
-                                completion(false)
-                                // 24 Dec 2026: asked for the focus, the Claude app put it on its newest message and took the
-                                // older one away, button and all. Nothing was said, and the old copy of the page stayed.
-                                let line = self.lineText(at: self.position).trimmingCharacters(in: .whitespacesAndNewlines)
-                                if r == .invalidUIElement, deadline == nil, !line.isEmpty {
-                                    self.activationRecovery.start(document: self, element: x, name: line)
-                                }
-                                return
-                            }
+                            guard r == .success else { completion(false); return }
                         }
                         Tones.press()
                         self.notePressForNavigation(x, role: role)
