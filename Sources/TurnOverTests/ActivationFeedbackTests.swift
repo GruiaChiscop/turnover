@@ -118,7 +118,7 @@ func activationFeedbackTests() {
             let button = AXReplay.element(1)
             let moduleID = "pid.\(button.pid)"
             let previousType = AppModuleHandler.shared.moduleType(for: moduleID)
-            AppModuleHandler.shared.register(ClaudeAppModule.self, for: moduleID)
+            AppModuleHandler.shared.register(KeyboardPressedModule.self, for: moduleID)
             let page = BrowseModeDocument(webArea: AXReplay.element(0))
             page.buffer.buildForInspection()
             waitForBuffer(page.buffer)

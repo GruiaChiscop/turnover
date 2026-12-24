@@ -6,9 +6,9 @@ import TurnOverAX
 import AXFixtures
 import os
 
-/// An app whose buttons are pressed by the keyboard, as Claude's were until 24 Dec 2026.
-private final class KeyboardPressedModule: AppModule {
-    override var rolesPressedByKeyboard: Set<String> { ["AXButton"] }
+/// An app whose buttons and menu items are pressed by the keyboard, as Claude's were until 24 Dec 2026.
+final class KeyboardPressedModule: AppModule {
+    override var rolesPressedByKeyboard: Set<String> { ["AXButton", "AXMenuItem"] }
 }
 
 private func activationPage(live: Bool, near: Bool = false, tail: Int = 0, duplicate: Bool = false, nativeFocus: Int = 0,
