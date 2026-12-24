@@ -935,11 +935,20 @@ public final class ObjectNavigator {
             }
         }
         if stop() { return out }
-        // What isn't in a column but sits within one (the window's buttons over WhatsApp's sidebar, its Edit button
-        // under it) belongs to it.
+        // The window's own buttons first, as VoiceOver has them (Finder's sidebar and list start under its toolbar, at
+        // the top of the window, which put close, minimise and full screen after them), then its title, and only then
+        // the toolbar (the owner's comparison with VoiceOver, 24 Dec 2026).
+        let windowButtons: Set<String> = ["AXCloseButton", "AXMinimizeButton", "AXFullScreenButton", "AXZoomButton"]
+        let isWindow = container.role == "AXWindow"
+        let title = isWindow ? container.element(kAXTitleUIElementAttribute) : nil
+        let ownPart = out.map { e in
+            !isWindow ? 2 : e.role == "AXButton" && windowButtons.contains(e.string(kAXSubroleAttribute) ?? "") ? 0 : title.map { $0.isSame(e) } == true ? 1 : 2
+        }
+        // What isn't in a column but sits within one (WhatsApp's Edit button under its sidebar) belongs to it. Not the
+        // window's own buttons: over a sidebar they went with it, after the toolbar and the title.
         let columns = columnOf.compactMap { $0 }.reduce(into: [CGRect]()) { if !$0.contains($1) { $0.append($1) } }
         if !columns.isEmpty {
-            for i in out.indices where columnOf[i] == nil {
+            for i in out.indices where columnOf[i] == nil && ownPart[i] == 2 {
                 guard let f = frames[i] else { continue }
                 columnOf[i] = columns.first { $0.minX <= f.midX && f.midX <= $0.maxX && $0.minY - 4 <= f.midY && f.midY <= $0.maxY }
             }
@@ -959,12 +968,9 @@ public final class ObjectNavigator {
         var blocks = columns.indices.map { c in Block(frame: columns[c], column: c, members: out.indices.filter { columnOf[$0] == columns[c] }) }
         blocks += out.indices.filter { columnOf[$0] == nil }.map { Block(frame: frames[$0], column: nil, members: [$0]) }
         blocks.removeAll { $0.members.isEmpty }
-        // The window's own buttons first, as VoiceOver has them (Finder's sidebar and list start under its toolbar, at
-        // the top of the window, which put close, minimise and full screen after them).
-        let windowButtons: Set<String> = ["AXCloseButton", "AXMinimizeButton", "AXFullScreenButton", "AXZoomButton"]
-        let isWindowButton = { (b: Block) in b.column == nil && windowButtons.contains(out[b.members[0]].string(kAXSubroleAttribute) ?? "") }
         blocks.sort { x, y in
-            if isWindowButton(x) != isWindowButton(y) { return isWindowButton(x) }
+            let px = x.column == nil ? ownPart[x.members[0]] : 2, py = y.column == nil ? ownPart[y.members[0]] : 2
+            if px != py { return px < py }
             if let cx = x.column, let cy = y.column { return cx < cy }
             return before(x.frame, y.frame, x.members[0], y.members[0])
         }

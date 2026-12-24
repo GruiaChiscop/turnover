@@ -584,6 +584,36 @@ func fixtureTests() {
         AXReplay.load(fixture)
         expect(ObjectFactory.make(AXReplay.element(10)).roleText, "grid", "VoiceOver's word")
     }
+    // 24 Dec 2026: over a sidebar the window's buttons came after the toolbar and the title; VoiceOver has them first.
+    test("navigation: a window's buttons come first, then its title and toolbar, with a sidebar under them too") {
+        func node(_ id: Int, _ role: String, _ x: Double, _ y: Double, _ w: Double, _ h: Double, in parent: Int = 0, children: [Int] = [],
+                  subrole: String? = nil, value: String? = nil) -> AXFixture.Node {
+            var a: [String: AXFixture.Value] = ["AXRole": .string(role), "AXParent": .element(parent), "AXWindow": .element(0),
+                                                "AXPosition": .point(x, y), "AXSize": .size(w, h)]
+            if !children.isEmpty { a["AXChildren"] = .elements(children) }
+            if let subrole { a["AXSubrole"] = .string(subrole) }
+            if let value { a["AXValue"] = .string(value); a["AXTitle"] = .string(value) }
+            return .init(id: id, attrs: a)
+        }
+        AXReplay.load(AXFixture(app: "Accessibility Lab", bundle: "com.turnover.accessibility-lab", recorded: "", root: 0, application: nil, focus: nil, nodes: [
+            .init(id: 0, attrs: ["AXRole": .string("AXWindow"), "AXPosition": .point(0, 0), "AXSize": .size(740, 620), "AXTitleUIElement": .element(9),
+                                 "AXChildren": .elements([1, 4, 6, 7, 8, 9])]),
+            node(1, "AXSplitGroup", 0, 0, 740, 620, children: [2, 10]),
+            node(2, "AXGroup", 0, 0, 230, 620, in: 1, children: [3]),
+            node(3, "AXOutline", 0, 52, 230, 560, in: 2, children: [11]),
+            node(11, "AXRow", 0, 52, 230, 20, in: 3, value: "Row"),
+            node(10, "AXStaticText", 260, 80, 200, 16, in: 1, value: "Content"),
+            node(4, "AXToolbar", 0, 0, 740, 52, children: [5]), node(5, "AXButton", 240, 8, 70, 36, in: 4, value: "Back"),
+            node(6, "AXButton", 18, 18, 16, 16, subrole: "AXCloseButton"),
+            node(7, "AXButton", 64, 18, 16, 16, subrole: "AXFullScreenButton"),
+            node(8, "AXButton", 41, 18, 16, 16, subrole: "AXMinimizeButton"),
+            node(9, "AXStaticText", 320, 0, 400, 52, value: "Window title"),
+        ]))
+        ObjectNavigator.forgetGroupItems()
+        defer { AXReplay.unload(); ObjectNavigator.forgetGroupItems() }
+        expect(ObjectNavigator.groupItems(AXReplay.root!).compactMap { AXReplay.id(of: $0) }, [6, 8, 7, 9, 4, 3, 10],
+               "close, minimise, full screen, title, toolbar, sidebar, content")
+    }
     test("navigation: a collection view is gone into and out of once, unless its sections tell something") {
         let saved = config, sink = Speech.sink
         config.general.focusFollowsCursor = "off"
