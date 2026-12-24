@@ -607,13 +607,13 @@ func fixtureTests() {
         ]
         fixture.nodes[2].attrs["AXRoleDescription"] = .string("collection")
         let navigator = ObjectNavigator.shared
-        func start() {
+        @MainActor func start() {
             AXReplay.load(fixture); ObjectNavigator.forgetGroupItems()
             navigator.focusMoved(to: AXReplay.focus!, pid: AXReplay.focus!.pid)
             navigator.groupStep(forward: true)
             navigator.interact()
         }
-        func at() -> Int? { navigator.reviewElement.flatMap { AXReplay.id(of: $0) } }
+        @MainActor func at() -> Int? { navigator.reviewElement.flatMap { AXReplay.id(of: $0) } }
         defer {
             AXReplay.unload(); ObjectNavigator.forgetGroupItems()
             config = saved; Speech.sink = sink
