@@ -435,6 +435,59 @@ func fixtureTests() {
         AXReplay.load(fixture); ObjectNavigator.forgetGroupItems()
         expect(ObjectNavigator.groupItems(AXReplay.root!).compactMap { AXReplay.id(of: $0) }, [1, 2, 5])
     }
+    // Accessibility Lab, macOS 27.2 (24 Dec 2026): SwiftUI's accessibilitySortPriority shows only in AXChildrenInNavigationOrder.
+    test("navigation: items are read in the order the app asks for, and by the screen when it asks for none") {
+        let saved = config, sink = Speech.sink
+        config.general.focusFollowsCursor = "off"
+        Speech.sink = { _ in }
+        func text(_ id: Int, _ words: String, in parent: Int, _ x: Double, _ y: Double) -> AXFixture.Node {
+            .init(id: id, attrs: ["AXRole": .string("AXStaticText"), "AXValue": .string(words), "AXParent": .element(parent), "AXWindow": .element(0),
+                                  "AXPosition": .point(x, y), "AXSize": .size(70, 16)])
+        }
+        var fixture = AXFixture(app: "Accessibility Lab", bundle: "com.turnover.accessibility-lab", recorded: "", root: 0, application: nil, focus: 1, nodes: [])
+        fixture.nodes = [
+            .init(id: 0, attrs: ["AXRole": .string("AXWindow"), "AXChildren": .elements([1, 2, 5]), "AXPosition": .point(0, 0), "AXSize": .size(600, 400)]),
+            text(1, "Above", in: 0, 10, 20),
+            .init(id: 2, attrs: ["AXRole": .string("AXGroup"), "AXChildren": .elements([3, 4]), "AXChildrenInNavigationOrder": .elements([4, 3]),
+                                 "AXParent": .element(0), "AXWindow": .element(0), "AXPosition": .point(10, 60), "AXSize": .size(200, 16)]),
+            text(3, "Read second", in: 2, 10, 60), text(4, "Read first", in: 2, 100, 60),
+            text(5, "Below", in: 0, 10, 100),
+        ]
+        defer {
+            AXReplay.unload(); ObjectNavigator.forgetGroupItems()
+            config = saved; Speech.sink = sink
+        }
+        @MainActor func order() -> [Int] {
+            AXReplay.load(fixture); ObjectNavigator.forgetGroupItems()
+            return ObjectNavigator.groupItems(AXReplay.root!).compactMap { AXReplay.id(of: $0) }
+        }
+        expect(order(), [1, 4, 3, 5], "the app's order, where the group stands")
+        let navigator = ObjectNavigator.shared
+        navigator.focusMoved(to: AXReplay.focus!, pid: AXReplay.focus!.pid)
+        for id in [4, 3, 5] {
+            navigator.next()
+            expect(navigator.reviewElement.flatMap { AXReplay.id(of: $0) }, id, "item by item, forward")
+        }
+        for id in [3, 4, 1] {
+            navigator.previous()
+            expect(navigator.reviewElement.flatMap { AXReplay.id(of: $0) }, id, "and back")
+        }
+        // An order that leaves an item out would hide it from the cursor.
+        fixture.nodes[2].attrs["AXChildrenInNavigationOrder"] = .elements([4])
+        expect(order(), [1, 3, 4, 5], "an incomplete order is not used")
+        fixture.nodes[2].attrs["AXChildrenInNavigationOrder"] = nil
+        expect(order(), [1, 3, 4, 5], "no order asked for")
+    }
+    test("navigation: AppKit's own sorting by place is not an app's request") {
+        func at(_ x: Double, _ y: Double, _ w: Double, _ h: Double) -> CGRect? { CGRect(x: x, y: y, width: w, height: h) }
+        check(!AppReadingOrder.goesAgainstScreen([at(0, 0, 50, 20), at(60, 0, 50, 20), at(0, 30, 50, 20)]), "rows, then left to right")
+        // Spotify, 24 Dec 2026: buttons beside two lines of text, sorted by their tops.
+        check(!AppReadingOrder.goesAgainstScreen([at(528, 425, 101, 29), at(760, 435, 16, 32), at(522, 454, 214, 22)]), "nearly level")
+        check(!AppReadingOrder.goesAgainstScreen([at(10, 40, 100, 20), at(0, 0, 300, 200)]), "one inside the other")
+        check(!AppReadingOrder.goesAgainstScreen([at(0, 50, 50, 20), nil, at(0, 0, 0, 0)]), "items not on screen say nothing")
+        check(AppReadingOrder.goesAgainstScreen([at(711, 1308, 58, 16), at(625, 1308, 78, 16)]), "right before left")
+        check(AppReadingOrder.goesAgainstScreen([at(0, 100, 50, 20), at(0, 0, 50, 20)]), "below before above")
+    }
     // System Settings' panes, macOS 27 (29 Oct 2026): 40 of a window's 169 elements, the focused button among them, give
     // no AXWindow, only a parent. Review took its bounds from AXWindow alone and said "nothing to review" at every step.
     test("navigation: an item that doesn't name its window is reviewed in the window its parents lead to") {

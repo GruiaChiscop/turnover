@@ -657,16 +657,23 @@ public final class ObjectNavigator {
         return ReviewRecovery.match(mark, among: facts).map { (elements[$0], facts[$0]) }
     }
 
+    /// An element's children in the order the cursor meets them: the app's own order where it asks for one.
+    private static func childrenInOrder(_ e: AXUIElement) -> [AXUIElement] {
+        let kids = e.elements(kAXChildrenAttribute)
+        guard e.role != "AXWindow" else { return kids }
+        return AppReadingOrder.requested(by: e, children: kids) ?? kids
+    }
+
     /// The next element in reading order (depth first) inside `root`, after `e`.
     private func nextInOrder(after e: AXUIElement, root: AXUIElement, enter: Bool) -> AXUIElement? {
-        if enter, Self.descends(e), let first = e.elements(kAXChildrenAttribute).first { return first }
+        if enter, Self.descends(e), let first = Self.childrenInOrder(e).first { return first }
         var node = e
         var guardCount = 0
         while !node.isSame(root), guardCount < 200 {
             guardCount += 1
             guard let parent = node.element(kAXParentAttribute) else { return nil }
             if let row = Self.neighbourRow(of: node, in: parent, offset: 1) { return row }
-            let kids = parent.elements(kAXChildrenAttribute)
+            let kids = Self.childrenInOrder(parent)
             if let i = kids.firstIndex(where: { $0.isSame(node) }), i + 1 < kids.count { return kids[i + 1] }
             node = parent
         }
@@ -678,12 +685,12 @@ public final class ObjectNavigator {
         guard !e.isSame(root), let parent = e.element(kAXParentAttribute) else { return nil }
         var node: AXUIElement
         if let row = Self.neighbourRow(of: e, in: parent, offset: -1) { node = row } else {
-            let kids = parent.elements(kAXChildrenAttribute)
+            let kids = Self.childrenInOrder(parent)
             guard let i = kids.firstIndex(where: { $0.isSame(e) }), i > 0 else { return parent.isSame(root) ? nil : parent }
             node = kids[i - 1]
         }
         var guardCount = 0
-        while Self.descends(node), let last = node.elements(kAXChildrenAttribute).last, guardCount < 60 { node = last; guardCount += 1 }
+        while Self.descends(node), let last = Self.childrenInOrder(node).last, guardCount < 60 { node = last; guardCount += 1 }
         return node
     }
 
@@ -730,12 +737,12 @@ public final class ObjectNavigator {
 
     public func firstChild() {
         guard let e = liveCursor() else { return }
-        var node = e.elements(kAXChildrenAttribute).first
+        var node = Self.childrenInOrder(e).first
         var visited = 0
         while let n = node, visited < 500 {
             visited += 1
             if Self.isItem(n) { land(on: n); return }
-            node = (Self.descends(n) ? n.elements(kAXChildrenAttribute).first : nil) ?? nextInOrder(after: n, root: e, enter: false)
+            node = (Self.descends(n) ? Self.childrenInOrder(n).first : nil) ?? nextInOrder(after: n, root: e, enter: false)
         }
         Tones.edge()
         Speech.speakMessage(String(localized: "no items inside", comment: "Spoken message"))
@@ -794,7 +801,7 @@ public final class ObjectNavigator {
     private static var groupCache: (container: AXUIElement, items: [AXUIElement], at: Date)?
     static var groupCacheSeconds: TimeInterval = 1.5
     /// The focus or the window moved: the next step walks afresh (called from the event handler).
-    public static func forgetGroupItems() { groupCache = nil }
+    public static func forgetGroupItems() { groupCache = nil; AppReadingOrder.forget() }
 
     private static func walkGroupItems(_ container: AXUIElement, stop: @escaping () -> Bool = { false }) -> [AXUIElement] {
         // A table or outline: its rows, as the app orders them, in one call. Walked and sorted by position, Mail's
@@ -815,8 +822,19 @@ public final class ObjectNavigator {
             guard let w = win, let f = TurnOverObject.frame(e) else { return nil }
             return f.height > 0.5 * w.height && f.width < 0.75 * w.width ? f : nil
         }
+        // The containers whose app asks for an order of its own: where in `out` each of their children begins, and the end.
+        // A web page has the page's order, and thousands of elements to ask.
+        let asksOrder = container.attr("AXDOMClassList") == nil
+        var requests: [(starts: [Int], end: Int)] = []
         func collect(_ e: AXUIElement, _ depth: Int, _ column: CGRect?) {
-            for c in e.elements(kAXChildrenAttribute) {
+            var children = e.elements(kAXChildrenAttribute)
+            var request: Int?
+            if asksOrder, e.role != "AXWindow", let asked = AppReadingOrder.requested(by: e, children: children) {
+                children = asked; request = requests.count; requests.append(([], out.count))
+            }
+            defer { if let request { requests[request].end = out.count } }
+            for c in children {
+                if let request { requests[request].starts.append(out.count) }
                 visited += 1
                 guard visited < 2500, depth < 25 else { return }
                 guard !stop() else { return }
@@ -888,7 +906,21 @@ public final class ObjectNavigator {
             if let cx = x.column, let cy = y.column { return cx < cy }
             return before(x.frame, y.frame, x.members[0], y.members[0])
         }
-        let order = blocks.flatMap { $0.members.sorted { before(frames[$0], frames[$1], $0, $1) } }
+        var order = blocks.flatMap { $0.members.sorted { before(frames[$0], frames[$1], $0, $1) } }
+        // An order the app asked for: that container's items together, where the first of them stands on screen, child by
+        // child as asked. What is inside one child keeps its order. The outer containers come first in `requests`.
+        for request in requests {
+            guard let first = request.starts.first, first < request.end else { continue }
+            let members = first..<request.end
+            guard let place = order.firstIndex(where: { members.contains($0) }) else { continue }
+            let inside = order.filter { members.contains($0) }
+            let asked = request.starts.indices.flatMap { n in
+                let end = n + 1 < request.starts.count ? request.starts[n + 1] : request.end
+                return inside.filter { (request.starts[n]..<end).contains($0) }
+            }
+            order.removeAll { members.contains($0) }
+            order.insert(contentsOf: asked, at: place)
+        }
         return order.map { out[$0] }
     }
 
