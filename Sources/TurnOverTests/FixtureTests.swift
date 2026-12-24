@@ -1363,6 +1363,45 @@ func focusRuleTests() {
         ]
         return f
     }
+    /// A SwiftUI window as it opens (24 Dec 2026): a field in a scroll area, in the group of the page. Its label and hint
+    /// come once the group has been asked for its children. In a web page when `web`.
+    func opening(web: Bool = false) -> (tree: AXFixture, built: AXFixture.Node) {
+        var f = AXFixture(app: "Lab", bundle: "l", recorded: "", root: 50, application: 9, focus: 53, nodes: [])
+        let field: [String: AXFixture.Value] = ["AXRole": .string("AXTextField"), "AXParent": .element(52), "AXWindow": .element(50), "AXFocused": .bool(true),
+                                                "AXPlaceholderValue": .string("Wrong name"), "AXValue": .string("Arabica"),
+                                                "AXPosition": .point(20, 340), "AXSize": .size(210, 24)]
+        f.nodes = [
+            .init(id: 50, attrs: ["AXRole": .string("AXWindow"), "AXSubrole": .string("AXStandardWindow"), "AXTitle": .string("Lab"), "AXParent": .element(9),
+                                  "AXChildren": .elements([51])]),
+            .init(id: 51, attrs: ["AXRole": .string("AXGroup"), "AXParent": .element(50), "AXWindow": .element(50), "AXChildren": .elements([52])]),
+            .init(id: 52, attrs: ["AXRole": .string(web ? "AXWebArea" : "AXScrollArea"), "AXParent": .element(51), "AXWindow": .element(50), "AXChildren": .elements([53])]),
+            .init(id: 53, attrs: field),
+            .init(id: 9, attrs: ["AXRole": .string("AXApplication"), "AXTitle": .string("Lab"), "AXChildren": .elements([50]), "AXWindows": .elements([50]),
+                                 "AXFocusedWindow": .element(50), "AXMainWindow": .element(50), "AXFocusedUIElement": .element(53)]),
+        ]
+        return (f, .init(id: 53, attrs: field.merging(["AXDescription": .string("Kind of coffee"), "AXHelp": .string("The coffee hint")]) { _, new in new }))
+    }
+    test("focus rules: a SwiftUI field focused as its window opens has the app's own label") {
+        let (tree, built) = opening()
+        playing(tree) {
+            AXReplay.replace(with: built, onceAsked: "AXChildren", of: 51)
+            AXHandler.shared.groupsAsked = GroupsAsked()
+            expect(ObjectFactory.make(AXReplay.element(53)).name, "Wrong name", "before the page's group is asked")
+            AXHandler.shared.focusChanged(AXReplay.element(53), pid: 900_009)
+            check(focusIs(53), "the field is the focus")
+            expect(API.focusObject?.name, "Kind of coffee", "the focus is said by its label")
+            AXReplay.reads = []
+            defer { AXReplay.reads = nil }
+            check(!AXHandler.shared.groupsAsked.ask(API.focusAncestors), "nothing is left to ask")
+            check(!(AXReplay.reads ?? []).contains { $0.id == 51 && $0.attribute == "AXChildren" }, "a group is asked once")
+        }
+    }
+    test("focus rules: the groups around a web page are not asked") {
+        playing(opening(web: true).tree) {
+            var groups = GroupsAsked()
+            check(!groups.ask(ObjectFactory.make(AXReplay.element(53)).ancestors), "not asked")
+        }
+    }
     test("focus rules: a text field's stand-in gives way to the field the application has focused") {
         playing(standIn()) {
             AXHandler.shared.focusChanged(AXReplay.element(21), pid: 900_009)

@@ -35,6 +35,7 @@ public final class AXHandler {
     /// The focus's object and ancestors from the rules, for present(): they were made twice per focus change, and
     /// each level is parent, role, subrole and a module lookup (a code review, 14 Oct 2026).
     var madeForFocus: (element: AXUIElement, obj: TurnOverObject, ancestors: [TurnOverObject])?
+    package var groupsAsked = GroupsAsked()
     var loggedOnlyWindow = Date.distantPast
     var loggedOnlyCount = 0
     var driveAlertPress: UUID?
