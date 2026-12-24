@@ -535,7 +535,7 @@ func fixtureTests() {
         let navigator = ObjectNavigator.shared
         navigator.focusMoved(to: AXReplay.focus!, pid: AXReplay.focus!.pid)
         navigator.groupStep(forward: true)
-        check(words.last?.contains("2 items") == true, "the scroll area says what it holds: \(words.last ?? "")")
+        expect(words.last, "scroll pane", "with no number: counting asks about everything inside")
         navigator.interact()
         expect(navigator.reviewElement.flatMap { AXReplay.id(of: $0) }, 3)
         navigator.stopInteracting()
@@ -543,7 +543,7 @@ func fixtureTests() {
         navigator.groupStep(forward: true)
         check(words.last?.contains("tree") == false && words.last?.contains("list") == true, "a flat list is no tree: \(words.last ?? "")")
         navigator.groupStep(forward: true)
-        check(words.last?.hasPrefix("list, 2 items") == true, "a lazy list is said: \(words.last ?? "")")
+        expect(words.last, "list", "a lazy list is said, without the number it has loaded")
         navigator.interact()
         navigator.groupStep(forward: true)
         expect(navigator.reviewElement.flatMap { AXReplay.id(of: $0) }, 12)

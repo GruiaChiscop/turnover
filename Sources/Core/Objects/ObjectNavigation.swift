@@ -1901,7 +1901,9 @@ public final class ObjectNavigator {
         var parts = Speech.objectPropertiesSpeech(obj, reason: .query)
         // A group, the VoiceOver way: what it holds ("tool bar, 6 items"), and how to go in.
         if config.general.movesByGroups, Self.isGroup(e), !["AXTable", "AXOutline", "AXList", "AXWebArea"].contains(e.role) {
-            parts.append(Phrases.items(Self.groupItems(e).count))
+            // Not for a scroll area or a lazy list or grid: a lazy one holds only what is loaded ("8 items" of 29), and
+            // counting asks about every element inside. VoiceOver gives no number there (the owner, 24 Dec 2026).
+            if e.role != "AXScrollArea", e.role != Self.lazyRole { parts.append(Phrases.items(Self.groupItems(e).count)) }
             Speech.speakItem(parts.joined(separator: ", "))
             Hints.schedule(String(localized: "VO Shift Down goes in.", comment: "Spoken message"))
             return

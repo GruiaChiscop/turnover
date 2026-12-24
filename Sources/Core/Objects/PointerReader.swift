@@ -126,7 +126,9 @@ nonisolated package enum PointerReader {
             s.isGroup = true
             // The children, in one question: not the keyboard's walk of every item, which a pointer sweep cannot wait on.
             var count: CFIndex = 0
-            if AXUIElementGetAttributeValueCount(e, kAXChildrenAttribute as CFString, &count) == .success, Date() < deadline { s.groupItemCount = count }
+            // A lazy list counts only what it has loaded, and a scroll area its bars too: no number, as by the keys.
+            if s.axRole != "AXScrollArea", s.axRole != ObjectNavigator.lazyRole,
+               AXUIElementGetAttributeValueCount(e, kAXChildrenAttribute as CFString, &count) == .success, Date() < deadline { s.groupItemCount = count }
         }
         return PointerReading(element: e, text: compose(s))
     }
