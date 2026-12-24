@@ -44,9 +44,9 @@ private func withActivationPage(longDeadline: Bool = true, near: Bool = false, t
                                 collect: (@Sendable (AXUIElement, AXUIElement?, AXWalkRequest) -> WebBufferCollection)? = nil,
                                 _ body: (BrowseModeDocument, () -> [String]) -> Void) {
     let previousConfig = config, previousSink = Speech.sink
-    // A slow machine must not turn a success test into a failure: only the tests that prove the deadline keep the real 150 ms.
+    // A slow machine must not turn a success test into a failure: only the tests that prove the deadline keep a short one.
     let previousDeadline = BrowseModeDocument.activationRecoveryDeadline
-    if longDeadline { BrowseModeDocument.activationRecoveryDeadline = 8 }
+    BrowseModeDocument.activationRecoveryDeadline = longDeadline ? 8 : 0.15
     let previousPid = AXHandler.shared.activePid
     AXReplay.load(activationPage(live: false, near: near, tail: tail, duplicate: duplicate))
     let root = AXReplay.element(0)
@@ -143,6 +143,32 @@ func activationRecoveryTests() {
             expect(sent.value, ["kb:enter"], "exactly one Return after native focus confirms within the shared deadline")
             check(AXReplay.actions.filter { $0.action == "AXPress" }.isEmpty, "the keyboard path never also presses through AX")
             check(!words().contains("nothing to activate"), "a completed key cancels the failure announcement")
+        }
+    }
+    // 24 Dec 2026: Enter on an older message's "Run in terminal", and on "Load earlier messages", said nothing at all.
+    test("activation recovery: a button taken away while the keyboard is put on it is found again") {
+        withActivationPage(tail: 12) { page, words in
+            let moduleID = "pid.900020"
+            let previousType = AppModuleHandler.shared.moduleType(for: moduleID)
+            let previousPoster = KeyboardGesture.poster
+            AppModuleHandler.shared.register(ClaudeAppModule.self, for: moduleID)
+            let sent = Locked<[String]>([])
+            KeyboardGesture.poster = { sent.value.append($0.identifier) }
+            defer {
+                KeyboardGesture.poster = previousPoster
+                if let previousType { AppModuleHandler.shared.register(previousType, for: moduleID) }
+                else { AppModuleHandler.shared.unregister(bundleIdentifier: moduleID) }
+            }
+            AXReplay.load(activationPage(live: false, tail: 12))
+            pressDeadButton(page)
+            check(AXReplay.sets.contains { $0.id == 10 && $0.attribute == kAXFocusedAttribute }, "the button is there, and asked to take the keyboard")
+            AXReplay.load(activationPage(live: true, tail: 12))
+            spinUntil { AXReplay.sets.contains { $0.id == 20 && $0.attribute == kAXFocusedAttribute } }
+            check(AXReplay.sets.contains { $0.id == 20 && $0.attribute == kAXFocusedAttribute }, "gone by the press: its replacement is looked for, with no second key")
+            AXReplay.load(activationPage(live: true, tail: 12, nativeFocus: 20))
+            awaitRecovery { !sent.value.isEmpty }
+            expect(sent.value, ["kb:enter"], "and pressed once")
+            check(!words().contains("nothing to activate"), "with no failure said")
         }
     }
     test("activation recovery: Claude keyboard deadline reports failure and never presses late") {

@@ -9,7 +9,7 @@ final class BrowseActivationRecovery {
     private let runner = AXWalkRunner<AXUIElement?>()
     private var generation = 0
 
-    func start(document: BrowseModeDocument, element: AXUIElement, name: String) {
+    func start(document: BrowseModeDocument, element: AXUIElement, name: String, limit: TimeInterval = BrowseModeDocument.activationRecoveryDeadline) {
         generation += 1
         let operation = generation
         let page = document.pageGeneration
@@ -17,7 +17,7 @@ final class BrowseActivationRecovery {
         let keys = ScriptHandler.keysArrivedCount
         let moved = document.positionMovedAt
         let focus = API.focusObject?.element
-        let deadline = Date().addingTimeInterval(BrowseModeDocument.activationRecoveryDeadline)
+        let deadline = Date().addingTimeInterval(limit)
         let root = document.webArea
         let ancestors = document.buffer.activationAncestors(of: element)
         var pendingTarget: AXUIElement?

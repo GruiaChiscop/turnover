@@ -311,8 +311,9 @@ public final class BrowseModeDocument: ScriptableObject {
     package var navigationTitleOwned = false
     /// Read-only, for tests: whether the page is still holding keys for a session switch.
     package var isWaitingForNavigation: Bool { navigationWaiting }
-    /// How long live recovery may take after a key; only tests set it (to outlast a slow machine).
-    package static var activationRecoveryDeadline: TimeInterval = 0.15
+    /// How long live recovery may take after a key; only tests set it (to outlast a slow machine). It may have to read
+    /// the page afresh, which took 180 to 230 ms in the Claude app: with 150 ms it could never end (24 Dec 2026).
+    package static var activationRecoveryDeadline: TimeInterval = 0.5
     var navigationRetries: [(action: (BrowseModeDocument) -> Void, rebindsToFocus: Bool)] = []
     var navigationReplaying = false
     var navigationReplayingReading = false

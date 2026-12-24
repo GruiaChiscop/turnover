@@ -156,7 +156,8 @@ extension BrowseModeDocument {
         // ancestors and the page's end off main; a single fresh-copy retry shares the key's short deadline.
         if let e, !text.isEmpty,
            !byAccessibility || heldControl {
-            activationRecovery.start(document: self, element: e, name: text)
+            // Return on plain text waits no longer than it did to hear that there is nothing there.
+            activationRecovery.start(document: self, element: e, name: text, limit: heldControl ? Self.activationRecoveryDeadline : min(0.15, Self.activationRecoveryDeadline))
             return
         }
         // What was there, for the log: the buffer's element and its ancestors (alive or gone).
@@ -670,7 +671,16 @@ extension BrowseModeDocument {
                         } else {
                             let r = AXUIElementPerformAction(x, kAXPressAction as CFString)
                             Log.io("browse mode: \(role) \"\(name)\": the keyboard didn't reach it; pressed → \(describeError(r))")
-                            guard r == .success else { completion(false); return }
+                            guard r == .success else {
+                                completion(false)
+                                // 24 Dec 2026: asked for the focus, the Claude app put it on its newest message and took the
+                                // older one away, button and all. Nothing was said, and the old copy of the page stayed.
+                                let line = self.lineText(at: self.position).trimmingCharacters(in: .whitespacesAndNewlines)
+                                if r == .invalidUIElement, deadline == nil, !line.isEmpty {
+                                    self.activationRecovery.start(document: self, element: x, name: line)
+                                }
+                                return
+                            }
                         }
                         Tones.press()
                         self.notePressForNavigation(x, role: role)
