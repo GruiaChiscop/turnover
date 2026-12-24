@@ -417,6 +417,8 @@ open class TurnOverObject: ScriptableObject {
             default: break
             }
         }
+        // SwiftUI gives the chosen radio button both a value and AXSelected: one fact, said once (24 Dec 2026).
+        if role == .radioButton, s.contains(.checked) { s.remove(.selected) }
         if let e = element.attr(kAXExpandedAttribute) as? Bool { s.insert(e ? .expanded : .collapsed) }
         if let d = element.attr("AXDisclosing") as? Bool, role == .treeViewItem {
             // Finder's list view: only a row that can disclose (a folder) is expanded or collapsed.
