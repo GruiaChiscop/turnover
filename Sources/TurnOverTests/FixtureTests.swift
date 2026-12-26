@@ -650,6 +650,30 @@ func fixtureTests() {
         ObjectFactory.make(rows[0]).event_selection()
         check(words.last?.contains("Ana") == true, "another row is still said: \(words)")
     }
+    test("navigation: VO-Space on a check box is not spoken over by a focused switch that changes with it") {
+        let sink = Speech.sink, focus = API.focusObject, ancestors = API.focusAncestors
+        var words: [String] = []
+        Speech.sink = { words.append($0) }
+        AXReplay.load(AXFixture(app: "Accessibility Lab", bundle: "com.turnover.accessibility-lab", recorded: "", root: 0, application: nil, focus: 1, nodes: [
+            .init(id: 0, attrs: ["AXRole": .string("AXWindow"), "AXChildren": .elements([1, 2])]),
+            .init(id: 1, attrs: ["AXRole": .string("AXCheckBox"), "AXSubrole": .string("AXSwitch"), "AXTitle": .string("Wi-Fi"), "AXParent": .element(0),
+                                 "AXWindow": .element(0), "AXValue": .number(0)], actions: ["AXPress"]),
+            .init(id: 2, attrs: ["AXRole": .string("AXCheckBox"), "AXTitle": .string("Wi-Fi"), "AXParent": .element(0),
+                                 "AXWindow": .element(0), "AXValue": .number(0)], actions: ["AXPress"]),
+        ]))
+        defer { AXReplay.unload(); Speech.sink = sink; API.setFocusObject(focus, ancestors: ancestors) }
+        let children = AXReplay.root!.elements(kAXChildrenAttribute)
+        let toggle = ObjectFactory.make(children[0])
+        API.setFocusObject(toggle, ancestors: [])
+        ObjectNavigator.shared.place(children[1])
+        ObjectNavigator.shared.activate()
+        toggle.event_valueChange()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+        expect(words, ["not checked"], "only the box that was pressed")
+        toggle.event_valueChange()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        expect(words, ["not checked", "off"], "a change of its own is still said")
+    }
     test("navigation: VO-Space on a radio button says only what it is now; a tab is said whole") {
         let sink = Speech.sink
         var words: [String] = []

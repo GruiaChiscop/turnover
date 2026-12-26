@@ -590,7 +590,7 @@ open class TurnOverObject: ScriptableObject {
             // before the focus moves, and its state was said after the next control's (parts sweep, 14 Oct 2026).
             let el = element
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-                guard API.focusObject?.element.isSame(el) == true else { return }
+                guard API.focusObject?.element.isSame(el) == true, !ObjectNavigator.shared.justPressedOther(than: el) else { return }
                 Speech.speakCheckState(of: el)
             }
             return

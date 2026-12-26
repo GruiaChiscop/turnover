@@ -1833,6 +1833,14 @@ public final class ObjectNavigator {
         activate()
     }
 
+    private var pressed: (element: AXUIElement, at: Date)?
+    /// VO-Space has just pressed another control than this one: the press says what became of that one. A focused switch
+    /// that changed along with it said a bare "off" just before (Accessibility Lab's toggles, all one value, 26 Dec 2026).
+    func justPressedOther(than e: AXUIElement) -> Bool {
+        guard let pressed, Date().timeIntervalSince(pressed.at) < 0.5 else { return false }
+        return !pressed.element.isSame(e)
+    }
+
     /// Selects a row in its list, and says so only when it is: a SwiftUI List without a selection leaves it as it was
     /// (Accessibility Lab, 24 Dec 2026).
     private func selectRow(_ row: AXUIElement) -> Bool {
@@ -2032,6 +2040,7 @@ public final class ObjectNavigator {
     /// Activate the navigator object: press it, or put the keyboard focus in it when it is for typing.
     public func activate() {
         guard let e = liveCursor() else { return }
+        pressed = (e, Date())
         let role = e.role
         if ["AXTextField", "AXTextArea", "AXComboBox", "AXSearchField"].contains(role) { moveFocusHere(); return }
         var acts: CFArray?
