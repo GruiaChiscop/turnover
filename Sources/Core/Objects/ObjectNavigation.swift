@@ -1840,7 +1840,11 @@ public final class ObjectNavigator {
         let r = list.set(kAXSelectedRowsAttribute, [row] as CFArray)
         let chosen = r == .success && list.elements(kAXSelectedRowsAttribute).contains { $0.isSame(row) }
         Log.io("review: select row → \(r.rawValue)\(chosen ? "" : ", not selected")")
-        if chosen { Speech.speakMessage(String(localized: "selected", comment: "Spoken message")) }
+        if chosen {
+            // The list's own notice comes next, and read the whole row again after "selected" (26 Dec 2026).
+            TurnOverObject.noteSelectionSpoken(row)
+            Speech.speakMessage(String(localized: "selected", comment: "Spoken message"))
+        }
         return chosen
     }
 
@@ -2059,10 +2063,11 @@ public final class ObjectNavigator {
                     if let after = folds((now as? [String]) ?? []), after != before { Speech.speakMessage(after) }
                 }
             }
-            // A toggle or a value: say what it is now.
+            // A toggle: say what it is now, and only that, as everywhere else ("checked"; the owner, 26 Dec 2026). A tab
+            // is an AXRadioButton too, with nothing to check, and is said as it was.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
                 guard let self, let cur = self.element, cur.isSame(e), ["AXCheckBox", "AXRadioButton"].contains(role) else { return }
-                self.report(cur)
+                if [.checkBox, .radioButton, .toggleButton, .switchControl].contains(ObjectFactory.make(cur).role) { Speech.speakCheckState(of: cur) } else { self.report(cur) }
             }
         } else if actions.contains("AXConfirm") {
             _ = AXUIElementPerformAction(e, kAXConfirmAction as CFString)

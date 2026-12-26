@@ -643,7 +643,35 @@ func fixtureTests() {
         ObjectNavigator.shared.place(list.elements(kAXChildrenAttribute)[1])
         ObjectNavigator.shared.selectItem()
         expect(list.elements(kAXSelectedRowsAttribute).compactMap { AXReplay.id(of: $0) }, [3])
-        expect(words.last, "selected")
+        expect(words, ["selected"])
+        let rows = list.elements(kAXChildrenAttribute)
+        ObjectFactory.make(rows[1]).event_selection()
+        expect(words, ["selected"], "the list's notice of the same row adds nothing")
+        ObjectFactory.make(rows[0]).event_selection()
+        check(words.last?.contains("Ana") == true, "another row is still said: \(words)")
+    }
+    test("navigation: VO-Space on a radio button says only what it is now; a tab is said whole") {
+        let sink = Speech.sink
+        var words: [String] = []
+        Speech.sink = { words.append($0) }
+        AXReplay.load(AXFixture(app: "Accessibility Lab", bundle: "com.turnover.accessibility-lab", recorded: "", root: 0, application: nil, focus: 0, nodes: [
+            .init(id: 0, attrs: ["AXRole": .string("AXWindow"), "AXChildren": .elements([1, 2])]),
+            .init(id: 1, attrs: ["AXRole": .string("AXRadioButton"), "AXTitle": .string("Large"), "AXParent": .element(0), "AXWindow": .element(0),
+                                 "AXValue": .number(1)], actions: ["AXPress"]),
+            .init(id: 2, attrs: ["AXRole": .string("AXRadioButton"), "AXSubrole": .string("AXTabButton"), "AXTitle": .string("General"),
+                                 "AXParent": .element(0), "AXWindow": .element(0), "AXValue": .number(1)], actions: ["AXPress"]),
+        ]))
+        defer { AXReplay.unload(); Speech.sink = sink }
+        let children = AXReplay.root!.elements(kAXChildrenAttribute)
+        ObjectNavigator.shared.place(children[0])
+        ObjectNavigator.shared.activate()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+        expect(words, ["checked"])
+        words = []
+        ObjectNavigator.shared.place(children[1])
+        ObjectNavigator.shared.activate()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+        check(words.contains { $0.contains("General") } && !words.contains { $0.contains("checked") }, "the tab: \(words)")
     }
     test("navigation: a named group with one item is a stop, so that its name is heard") {
         let saved = config, sink = Speech.sink
