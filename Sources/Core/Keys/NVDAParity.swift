@@ -519,7 +519,7 @@ package enum SynthRing {
     /// One setting by name, for a VoiceOver command cloned from the export ("increase rate").
     static func change(_ setting: String, by: Int) {
         guard let i = settings.firstIndex(of: setting) else { return }
-        change(by, large: false, setting: settings[i])
+        change(by, large: false, setting: settings[i], named: true)
     }
 
     static func change(_ by: Int, large: Bool) {
@@ -527,27 +527,34 @@ package enum SynthRing {
         change(by, large: large, setting: settings[index])
     }
 
-    private static func change(_ by: Int, large: Bool, setting s: String) {
+    /// What a change says. By VoiceOver's own commands (`named`) the value, then the setting, at every step: "55
+    /// percent, rate", as its changeSpeechAttributeEventHandler puts them together (read on macOS 27.3, 27 Dec 2026;
+    /// it leaves the name out only at lower verbosity). The ring has said the name already, on reaching the setting.
+    package static func announcement(_ s: String, value: String, named: Bool) -> String {
+        named ? "\(Int(value).map(Phrases.percent) ?? value), \(name(s))" : value
+    }
+
+    private static func change(_ by: Int, large: Bool, setting s: String, named: Bool = false) {
         // Rate, volume and pitch: VoiceOver's changed first and TurnOver takes its value (SpeechParity), so the two
         // readers stay in step whichever key was pressed. Large steps are four of VoiceOver's (0.2 = 4 × 5%).
         if SpeechParity.applies(s) {
             SpeechParity.step(s, by: by * (large ? 4 : 1)) { percent in
-                guard let percent else { change(by, large: large, own: s); return }
+                guard let percent else { change(by, large: large, own: s, named: named); return }
                 switch s {
                 case "rate": config.speech.rate = min(1.0, max(0.1, Float(percent) / 100)); Speech.player.rate = config.speech.rate
                 case "pitch": config.speech.pitch = min(1.0, max(0.0, Float(percent) / 100)); Speech.player.pitch = config.speech.pitchMultiplier
                 default: config.speech.volume = min(200, max(10, percent)); Speech.player.volume = Float(config.speech.volume) / 100
                 }
                 config.save()
-                Speech.speakMessage(value(s))
+                Speech.speakMessage(announcement(s, value: value(s), named: named))
             }
             return
         }
-        change(by, large: large, own: s)
+        change(by, large: large, own: s, named: named)
     }
 
     /// TurnOver's own step (VoiceOver not paired for this setting, or it couldn't be changed).
-    static func change(_ by: Int, large: Bool, own s: String) {
+    static func change(_ by: Int, large: Bool, own s: String, named: Bool = false) {
         switch s {
         case "voice":
             let all = voices()
@@ -572,6 +579,6 @@ package enum SynthRing {
             config.speech.symbolLevel = all[min(all.count - 1, max(0, i + by))]
         }
         config.save()
-        Speech.speakMessage(value(s))
+        Speech.speakMessage(announcement(s, value: value(s), named: named))
     }
 }

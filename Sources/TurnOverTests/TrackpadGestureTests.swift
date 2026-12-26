@@ -82,6 +82,11 @@ func trackpadGestureTests() {
         expect(turn("R cw", [.maskControl, .maskAlternate]), nil, "Control and Option turn the commands on and off")
         expect(turn("G flick-right 1", .maskControl), nil, "a flick")
     }
+    test("trackpad: a turn with a key held says the value, then what it is, as VoiceOver does") {
+        expect(SynthRing.announcement("rate", value: "55", named: true), "55 percent, rate", "VoiceOver's command")
+        expect(SynthRing.announcement("volume", value: "100", named: true), "100 percent, volume", "the volume")
+        expect(SynthRing.announcement("rate", value: "55", named: false), "55", "the ring, which named it already")
+    }
     test("trackpad: the line is the one the finger set off along") {
         var line = TouchLine()
         let at = { (x: Double, y: Double) in CGPoint(x: x, y: y) }
