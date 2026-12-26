@@ -2089,6 +2089,31 @@ public final class ObjectNavigator {
         }
     }
 
+    /// A trackpad flick up or down on an item with a value: more or less, and the new value. False when the item has
+    /// none to change, and the flick moves by the rotor (Trackpad.adjustment).
+    func adjust(_ gesture: String) -> Bool {
+        guard let e = element else { return false }
+        var acts: CFArray?
+        AXUIElementCopyActionNames(e, &acts)
+        guard let action = Trackpad.adjustment(for: gesture, role: e.role, actions: (acts as? [String]) ?? []) else { return false }
+        let before = ObjectFactory.make(e).value
+        AXUIElementSetMessagingTimeout(e, 0.4)
+        let r = AXUIElementPerformAction(e, action as CFString)
+        AXUIElementSetMessagingTimeout(e, 0)
+        Log.io("review: \(action) \(e.role) → \(r.rawValue)")
+        // The app changes the value a moment after it answers.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in
+            guard let self, self.element?.isSame(e) == true else { return }
+            let now = ObjectFactory.make(e)
+            guard now.value != before else { Tones.edge(); return }
+            // With the keyboard on it, its own value change says it (event_valueChange).
+            if API.focusObject?.element.isSame(e) == true { return }
+            Speech.cancel()
+            Speech.speakObjectProperty(now, value: true)
+        }
+        return true
+    }
+
     /// NVDA: move focus to the navigator object.
     public func moveFocusHere() {
         guard let e = liveCursor() else { return }

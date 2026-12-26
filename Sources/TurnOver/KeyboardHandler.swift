@@ -455,6 +455,7 @@ nonisolated final class KeyboardHandler: @unchecked Sendable {
             Log.io("keyboard: corrected an unexpected Caps Lock while typing")
         }
         let sourceFlags = event.flags
+        if type == .flagsChanged { HeldModifiers.pressed.value = sourceFlags.rawValue }
         let isRepeat = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
         if type == .keyUp, Self.arrowNames[code] != nil { arrowDownWhileOff.up(code: code) }
         // Observe native state even when direct-app routing bypasses reader commands.
@@ -511,6 +512,8 @@ nonisolated final class KeyboardHandler: @unchecked Sendable {
             // that type or run something (12 Oct 2026: "it isn't reading command, control, option").
             if InputManager.isInputHelpActive { announceModifier(code: code, flags: event.flags, capsIsTurnOver: capsAllowed(settings)) }
             if code == 57 { return capsFlags(event, settings) ? nil : Unmanaged.passUnretained(event) }   // caps lock's own event: nobody sees it while it is the TurnOver key
+            // A trackpad gesture came while it was down: not pressed alone.
+            if HeldModifiers.usedByGesture.value { HeldModifiers.usedByGesture.value = false; cancelLoneModifiers() }
             // Control pressed and released alone stops speech (NVDA: the control key cancels).
             let ctrl = event.flags.contains(.maskControl)
             if code == 59 || code == 62 {

@@ -13,6 +13,8 @@
 // Talking to TurnOver, one line each way. It writes:
 //   G <gesture> <fingers>   tap, double-tap, triple-tap, flick-left/right/up/down, scrub
 //   R cw | R ccw            one step of a two-finger turn
+//                           (tap 1, every double-tap and flick 1 carry where they were after it: <x> <y>)
+//   G split-tap 1           one finger resting, another tapping
 //   E <x> <y> | E end       exploring: where the resting finger is (0 to 1 across, 0 to 1 up), and when it lifts
 //   L <text>                a line for TurnOver's log
 // It reads: "H tick", "H bump", "H double", "H light" (a haptic), "quit". When its input closes, it quits.
@@ -42,9 +44,17 @@ guard let createList = sym("MTDeviceCreateList", (@convention(c) () -> Unmanaged
 }
 
 let recogniser = Recogniser()
-/// A double-tap carries where it was: "G double-tap 2 0.512 0.930".
+/// A one-finger tap and a double-tap carry where they were: "G tap 1 0.250 0.400", "G double-tap 2 0.512 0.930";
+/// a one-finger flick where it ended.
 func emit(_ g: Gesture) {
-    if case .doubleTap = g { out(g.line + String(format: " %.3f %.3f", recogniser.lastTapAt.0, recogniser.lastTapAt.1)) } else { out(g.line) }
+    var placed: Bool
+    switch g {
+    case .tap(fingers: 1), .doubleTap: placed = true
+    default: placed = false
+    }
+    var at = recogniser.lastTapAt
+    if case .flick(_, fingers: 1) = g { placed = true; at = recogniser.lastFlickTo }
+    out(placed ? g.line + String(format: " %.3f %.3f", at.0, at.1) : g.line)
 }
 // The contact layout the community has used for years: 96 bytes each; identifier at 16, state at 20, normalised
 // position at 32 and 36. States 3 to 5 are a finger making, holding and breaking contact.

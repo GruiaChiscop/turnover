@@ -14,6 +14,7 @@ public enum Gesture: Equatable {
     case tap(fingers: Int), doubleTap(fingers: Int), tripleTap(fingers: Int)
     case flick(direction: String, fingers: Int)          // "left", "right", "up", "down"
     case rotate(clockwise: Bool)                         // one step of a two-finger turn (30 degrees)
+    case splitTap                                        // one finger resting, another tapping: VoiceOver's select
     case scrub                                           // two fingers back and forth: VoiceOver's Escape
     case explore(x: Float, y: Float), exploreEnd         // one finger resting and moving
 
@@ -25,6 +26,7 @@ public enum Gesture: Equatable {
         case .tripleTap(let n): return "G triple-tap \(n)"
         case .flick(let d, let n): return "G flick-\(d) \(n)"
         case .rotate(let cw): return "R \(cw ? "cw" : "ccw")"
+        case .splitTap: return "G split-tap 1"
         case .scrub: return "G scrub"
         case .explore(let x, let y): return String(format: "E %.3f %.3f", x, y)
         case .exploreEnd: return "E end"
@@ -37,6 +39,9 @@ public final class Recogniser {
     // Flicks shorter and quicker, nearer VoiceOver's own feel (17 Oct 2026: "less sensitive than VoiceOver").
     let tapTime = 0.30, tapMove: Float = 0.04, multiTapGap = 0.35
     let flickTime = 0.55, flickMove: Float = 0.06
+    // One quick turn of the fingers is one step of the rotor: it passed two or three detents within 30 ms, and the
+    // rotor jumped over kinds (26 Dec 2026). Turning on goes on a step at a time.
+    let rotateGap = 0.25
     let rotateStep: Float = 30, exploreAfter = 0.22, exploreStep: Float = 0.008
     let scrubTurns = 3, scrubAmplitude: Float = 0.04
 
@@ -45,6 +50,7 @@ public final class Recogniser {
     private var startTime = 0.0, lastTime = 0.0
     private var maxFingers = 0
     private var angleBase: Float?
+    private var rotatedAt = -Double.infinity
     private var rotated = false
     private var exploring = false
     private var lastExplore: (Float, Float)?
@@ -52,9 +58,15 @@ public final class Recogniser {
     private var scrubDir = 0, scrubTurnsSeen = 0, scrubExtreme: Float = 0
     // Taps waiting to see if another follows.
     private var pendingTaps = 0, pendingFingers = 0, pendingSince = 0.0
-    /// Where the last tap was (the fingers' centre, 0 to 1 across and from the bottom): VoiceOver's two-finger
+    private var pendingAt: (Float, Float) = (0.5, 0.5)
+    // Split tap: the finger exploring, and the second one that came down beside it.
+    private var explorer: Int32?
+    private var second: (id: Int32, at: (Float, Float), since: Double, moved: Bool)?
+    /// Where the tap last given out was (the fingers' centre, 0 to 1 across and from the bottom): VoiceOver's two-finger
     /// double-taps mean different things near the top, bottom, left and right of the trackpad.
     public private(set) var lastTapAt: (Float, Float) = (0.5, 0.5)
+    /// Where the last flick ended, on the straight line it set off along (Shift and a drag keeps to that line).
+    public private(set) var lastFlickTo: (Float, Float) = (0.5, 0.5)
 
     public init() {}
 
@@ -78,6 +90,7 @@ public final class Recogniser {
         }
         if last.isEmpty {   // a new touch
             startTime = t; maxFingers = 0; rotated = false; exploring = false; lastExplore = nil
+            explorer = nil; second = nil
             angleBase = nil; scrubDir = 0; scrubTurnsSeen = 0; scrubExtreme = 0; start = [:]
         }
         let now = Dictionary(uniqueKeysWithValues: fingers.map { ($0.id, ($0.x, $0.y)) })
@@ -85,19 +98,21 @@ public final class Recogniser {
         last = now; lastTime = t
         maxFingers = max(maxFingers, fingers.count)
 
+        out += splitTap(now, at: t)
+
+        // A turn starts afresh with each pair of fingers (two split taps in different places are not a turn).
+        if fingers.count != 2 { angleBase = nil }
         // A two-finger turn: a step each 30 degrees, while it turns (a dial's detents).
         if fingers.count == 2, let a = angle(now) {
             if let base = angleBase {
                 var turn = a - base
                 if turn > 180 { turn -= 360 }; if turn < -180 { turn += 360 }
-                // Detents every 30 degrees from where the turn began, however fast the frames come.
-                var detent = base
-                while abs(turn) >= rotateStep {
-                    out.append(.rotate(clockwise: turn < 0)); rotated = true
-                    detent += turn > 0 ? rotateStep : -rotateStep
-                    turn += turn > 0 ? -rotateStep : rotateStep
+                // Detents every 30 degrees from where the turn began; those a quick turn passes are dropped, not owed.
+                if abs(turn) >= rotateStep {
+                    if t - rotatedAt >= rotateGap, abs(turn) < 2 * rotateStep { angleBase = base + (turn > 0 ? rotateStep : -rotateStep) }
+                    else { angleBase = a }
+                    if t - rotatedAt >= rotateGap { out.append(.rotate(clockwise: turn < 0)); rotated = true; rotatedAt = t }
                 }
-                angleBase = detent
             } else { angleBase = a }
         }
         // A two-finger scrub: the centroid turning back and forth sideways.
@@ -115,7 +130,7 @@ public final class Recogniser {
             // Once exploring, a move is exploring, however quick (with shorter flicks a rest-then-move read as a flick).
             let quick = !exploring && hypot(p.0 - s.0, p.1 - s.1) > flickMove && t - startTime < flickTime
             if !quick {
-                if !exploring { exploring = true; out += flushTaps(at: t) }
+                if !exploring { exploring = true; explorer = now.keys.first; out += flushTaps(at: t) }
                 if lastExplore.map({ hypot(p.0 - $0.0, p.1 - $0.1) >= exploreStep }) ?? true {
                     lastExplore = p
                     out.append(.explore(x: p.0, y: p.1))
@@ -123,6 +138,23 @@ public final class Recogniser {
             }
         }
         return out
+    }
+
+    /// One finger exploring and a second one tapping beside it. Known as the second lifts with the first still down;
+    /// after it (or after a second finger that rested or moved and left) the first goes on exploring.
+    private func splitTap(_ now: [Int32: (Float, Float)], at t: Double) -> [Gesture] {
+        guard exploring, !rotated, let explorer, now[explorer] != nil else { second = nil; return [] }
+        if now.count == 2, let (id, p) = now.first(where: { $0.key != explorer }) {
+            if let s = second, s.id == id {
+                if hypot(p.0 - s.at.0, p.1 - s.at.1) >= tapMove { second?.moved = true }
+            } else { second = (id, p, t, false) }
+            return []
+        }
+        guard now.count == 1, let s = second else { return [] }
+        second = nil
+        guard maxFingers == 2 else { return [] }
+        maxFingers = 1
+        return !s.moved && t - s.since < tapTime ? [.splitTap] : []
     }
 
     private func finish(at t: Double) -> [Gesture] {
@@ -136,12 +168,11 @@ public final class Recogniser {
         let dx = b.0 - a.0, dy = b.1 - a.1
         let dist = hypot(dx, dy)
         if duration < tapTime, dist < tapMove {
-            lastTapAt = b
             if pendingTaps > 0, pendingFingers == maxFingers, startTime - pendingSince < multiTapGap {
-                pendingTaps += 1
+                pendingTaps += 1; pendingAt = b
             } else {
                 let flushed = flushTaps(at: .infinity)
-                pendingTaps = 1; pendingFingers = maxFingers
+                pendingTaps = 1; pendingFingers = maxFingers; pendingAt = b
                 pendingSince = t
                 if pendingTaps >= 3 { return flushed + flushTaps(at: .infinity) }
                 return flushed
@@ -151,6 +182,7 @@ public final class Recogniser {
             return []
         }
         if duration < flickTime, dist > flickMove {
+            lastFlickTo = abs(dx) > abs(dy) ? (b.0, a.1) : (a.0, b.1)
             let dir = abs(dx) > abs(dy) ? (dx > 0 ? "right" : "left") : (dy > 0 ? "up" : "down")
             return flushTaps(at: .infinity) + [.flick(direction: dir, fingers: maxFingers)]
         }
@@ -161,6 +193,7 @@ public final class Recogniser {
     public func flushTaps(at t: Double) -> [Gesture] {
         guard pendingTaps > 0, t - pendingSince >= multiTapGap else { return [] }
         defer { pendingTaps = 0 }
+        lastTapAt = pendingAt
         switch pendingTaps {
         case 1: return [.tap(fingers: pendingFingers)]
         case 2: return [.doubleTap(fingers: pendingFingers)]

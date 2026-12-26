@@ -34627,6 +34627,9 @@
         }
       }
     },
+    "frames" : {
+      "comment" : "A trackpad rotor kind"
+    },
     "free" : {
       "comment" : "An app's price in the catalog",
       "localizations" : {
@@ -47178,6 +47181,9 @@
           }
         }
       }
+    },
+    "window spots" : {
+      "comment" : "A trackpad rotor kind: the parts of a window, such as its sidebar and toolbar"
     },
     "with %@" : {
       "comment" : "An app coming to the front with plugins: %@ names them",

@@ -90,6 +90,16 @@ nonisolated public final class WebDocumentBridge: Sendable {
         ]
         return (webArea.param("AXUIElementsForSearchPredicate", predicate as CFDictionary) as? [AXUIElement]) ?? []
     }
+    /// Whether the document has one of a kind anywhere; nil when it can't say.
+    func contains(key: String) -> Bool? {
+        let predicate: [String: Any] = [
+            "AXSearchKey": key, "AXDirection": "AXDirectionNext", "AXResultsLimit": 1, "AXStartElement": webArea,
+            "AXImmediateDescendantsOnly": false, "AXVisibleOnly": false,
+        ]
+        let (found, error) = webArea.paramError("AXUIElementsForSearchPredicate", predicate as CFDictionary)
+        guard error == .success, let found = found as? [AXUIElement] else { return nil }
+        return !found.isEmpty
+    }
     public var isValid: Bool { webArea.role != "?" }
 }
 
