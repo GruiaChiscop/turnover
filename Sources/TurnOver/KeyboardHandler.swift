@@ -455,6 +455,7 @@ nonisolated final class KeyboardHandler: @unchecked Sendable {
             Log.io("keyboard: corrected an unexpected Caps Lock while typing")
         }
         let sourceFlags = event.flags
+        if type == .flagsChanged { HeldModifiers.pressed.value = sourceFlags.rawValue }
         let isRepeat = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
         if type == .keyUp, Self.arrowNames[code] != nil { arrowDownWhileOff.up(code: code) }
         // Observe native state even when direct-app routing bypasses reader commands.
