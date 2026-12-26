@@ -214,7 +214,7 @@ public enum State: String, Codable, CaseIterable {
         case .busy: return String(localized: "busy", comment: "A state, spoken after an item's role")
         case .pressed: return String(localized: "pressed", comment: "A state, spoken after an item's role")
         case .checked: return String(localized: "checked", comment: "A state, spoken after an item's role")
-        case .halfChecked: return String(localized: "half checked", comment: "A state, spoken after an item's role")
+        case .halfChecked: return String(localized: "mixed", comment: "A state, spoken after an item's role: partly on")   // VoiceOver's word, for a switch too (26 Dec 2026)
         case .readOnly: return String(localized: "read only", comment: "A state, spoken after an item's role")
         case .expanded: return String(localized: "expanded", comment: "A state, spoken after an item's role")
         case .collapsed: return String(localized: "collapsed", comment: "A state, spoken after an item's role")
@@ -255,8 +255,8 @@ public func statesSpeech(role: Role, states: Set<State>, reason: OutputReason) -
     var positive = states.subtracting(State.silentOnFocus)
     // A check box or radio button that is not checked says so (NVDA's negative states).
     if role == .checkBox, !states.contains(.checked), !states.contains(.halfChecked) { out.append(State.checked.negativeDisplayString) }
-    if role == .toggleButton, !states.contains(.pressed), !states.contains(.on) { out.append(State.pressed.negativeDisplayString) }
-    if role == .switchControl, !states.contains(.on) { out.append(State.on.negativeDisplayString) }
+    if role == .toggleButton, !states.contains(.pressed), !states.contains(.on), !states.contains(.halfChecked) { out.append(State.pressed.negativeDisplayString) }
+    if role == .switchControl, !states.contains(.on), !states.contains(.halfChecked) { out.append(State.on.negativeDisplayString) }
     // Collapsed/expanded only matter on things that can open.
     if ![.treeViewItem, .disclosureTriangle, .comboBox, .popUpButton, .menuButton, .button, .tableRow].contains(role) {
         positive.remove(.collapsed); positive.remove(.expanded)

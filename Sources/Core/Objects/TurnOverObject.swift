@@ -235,9 +235,9 @@ open class TurnOverObject: ScriptableObject {
                 // A switch says on or off; a check box says checked or not. One with no name of its own (System
                 // Settings' permission lists: the app's name is a text beside a nameless AXSwitch, so each row was
                 // only "Claude", 8 Nov 2026) still says its role and state after the texts.
-                let on = (value as? NSNumber)?.intValue == 1
+                let on = (value as? NSNumber)?.intValue == 1, mixed = (value as? NSNumber)?.intValue == 2
                 let isSwitch = (a[kAXSubroleAttribute] as? String) == "AXSwitch"
-                let state = isSwitch ? (on ? State.on.displayString : State.on.negativeDisplayString)
+                let state = mixed ? State.halfChecked.displayString : isSwitch ? (on ? State.on.displayString : State.on.negativeDisplayString)
                                      : (on ? State.checked.displayString : State.checked.negativeDisplayString)
                 if let t = title ?? desc { parts.append("\(t), \(state)") }
                 else { parts.append("\((isSwitch ? Role.switchControl : Role.checkBox).displayString), \(state)") }
@@ -411,7 +411,7 @@ open class TurnOverObject: ScriptableObject {
             switch role {
             case .checkBox, .checkMenuItem, .radioButton, .radioMenuItem, .toggleButton:
                 if n.intValue == 2 { s.insert(.halfChecked) } else if n.intValue != 0 { s.insert(role == .toggleButton ? .pressed : .checked) }
-            case .switchControl: if n.intValue != 0 { s.insert(.on) }
+            case .switchControl: if n.intValue == 2 { s.insert(.halfChecked) } else if n.intValue != 0 { s.insert(.on) }
             case .tab: if n.intValue != 0 { s.insert(.selected) }   // a tab button's value: the tab showing
             case .disclosureTriangle: s.insert(n.intValue != 0 ? .expanded : .collapsed)
             default: break

@@ -611,7 +611,7 @@ public enum Speech {
         return now.isSubset(of: then)
     }
 
-    /// A check box or radio button just pressed: "checked", "not checked" or "half checked", read fresh.
+    /// A check box or radio button just pressed: "checked", "not checked" or "mixed", read fresh.
     /// What was last said for each box (the newest eight): the page's event and TurnOver's own look at a pressed box
     /// share these, and several boxes pressed in a row each keep their own (a code review, 25 Oct 2026).
     private static var checksSpoken: [(element: AXUIElement, at: Date, word: String)] = []
@@ -633,8 +633,9 @@ public enum Speech {
         if let last = lastCheckSpoken(element), Date().timeIntervalSince(last.at) < 0.3 { return }   // event and press both
         let fresh = ObjectFactory.make(element)
         let s = fresh.states
-        let word = fresh.role == .switchControl ? (s.contains(.on) ? State.on.displayString : State.off.displayString)
-                : s.contains(.checked) ? State.checked.displayString : s.contains(.halfChecked) ? State.halfChecked.displayString
+        let word = s.contains(.halfChecked) ? State.halfChecked.displayString
+                : fresh.role == .switchControl ? (s.contains(.on) ? State.on.displayString : State.off.displayString)
+                : s.contains(.checked) ? State.checked.displayString
                 : fresh.role == .toggleButton ? (s.contains(.pressed) ? State.pressed.displayString : State.pressed.negativeDisplayString) : State.checked.negativeDisplayString
         // The same state again, within two seconds: the page's late event after TurnOver's own look at the box (a code
         // review, 25 Oct 2026). A different state is news and is said at once.

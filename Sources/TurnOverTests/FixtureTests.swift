@@ -650,6 +650,16 @@ func fixtureTests() {
         ObjectFactory.make(rows[0]).event_selection()
         check(words.last?.contains("Ana") == true, "another row is still said: \(words)")
     }
+    test("mixed: a check box, a switch and a toggle button partly on say so, and nothing else") {
+        for subrole in ["", "AXSwitch", "AXToggle"] {
+            AXReplay.load(AXFixture(app: "Accessibility Lab", bundle: "com.turnover.accessibility-lab", recorded: "", root: 0, application: nil, focus: 0, nodes: [
+                .init(id: 0, attrs: ["AXRole": .string("AXCheckBox"), "AXSubrole": .string(subrole), "AXTitle": .string("All networks"), "AXValue": .number(2)]),
+            ]))
+            defer { AXReplay.unload() }
+            let box = ObjectFactory.make(AXReplay.root!)
+            expect(statesSpeech(role: box.role, states: box.states, reason: .focus), ["mixed"], subrole.isEmpty ? "check box" : subrole)
+        }
+    }
     test("navigation: VO-Space on a check box is not spoken over by a focused switch that changes with it") {
         let sink = Speech.sink, focus = API.focusObject, ancestors = API.focusAncestors
         var words: [String] = []
