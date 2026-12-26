@@ -70,6 +70,18 @@ func trackpadGestureTests() {
         check(Trackpad.meaning(of: "E end", shift: true, other: false) == .asUsual, "the finger lifted")
         expect(Trackpad.parse("G flick-down 1 0.300 0.400").gesture, "G flick-down 1", "a flick with its place")
     }
+    test("trackpad: a turn with Control is the voice's rate, with Option its pitch, with Command its volume") {
+        func turn(_ line: String, _ held: CGEventFlags) -> String? { Trackpad.speechTurn(line, held: held).map { "\($0.setting) \($0.by)" } }
+        expect(turn("R cw", .maskControl), "rate 1", "Control, clockwise")
+        expect(turn("R ccw", .maskControl), "rate -1", "Control, anticlockwise")
+        expect(turn("R cw", .maskAlternate), "pitch 1", "Option")
+        expect(turn("R ccw", .maskCommand), "volume -1", "Command")
+        expect(turn("R cw", []), nil, "nothing held: the rotor")
+        expect(turn("R cw", .maskShift), nil, "Shift")
+        expect(turn("R cw", [.maskControl, .maskCommand]), nil, "two keys")
+        expect(turn("R cw", [.maskControl, .maskAlternate]), nil, "Control and Option turn the commands on and off")
+        expect(turn("G flick-right 1", .maskControl), nil, "a flick")
+    }
     test("trackpad: the line is the one the finger set off along") {
         var line = TouchLine()
         let at = { (x: Double, y: Double) in CGPoint(x: x, y: y) }

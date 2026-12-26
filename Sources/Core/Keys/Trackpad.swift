@@ -26,14 +26,15 @@
 //                                 headings, links, form controls, tables, landmarks and frames it has
 //   flick down / up               next / previous by the rotor, moving the cursor only; on a slider or stepper,
 //                                 less / more
+//   the turn with a key held      Control: the voice's rate; Option: its pitch; Command: its volume (speechTurn)
 //   two-finger flick down / up    read all / read the window
 //   two-finger tap                stop speaking
 //   two-finger scrub              Escape
 //   three-finger flick up / down  scroll to the next / previous page: the content goes with the fingers, as on an iPhone
 //   three-finger flick left/right the same sideways
 //   Shift and a drag              one line only, across or down, whichever way the finger set off (TouchLine)
-// With Shift, Control, Option or Command held the gestures above are not VoiceOver's (its own table on macOS 27.3 gives
-// Shift the drag alone), so they do nothing: Shift and a flick down moved by the rotor (26 Dec 2026).
+// With Shift, Control, Option or Command held the other gestures above are not VoiceOver's (its own table on macOS 27.3
+// gives Shift the drag alone), so they do nothing: Shift and a flick down moved by the rotor (26 Dec 2026).
 // Not yet: Control and Command held while touching (the app's areas, how much text is read).
 // Haptics (rhythm, since the waveforms feel alike): a tick per rotor step and per item crossed while exploring, a
 // double tap for a heading, three at an edge.
@@ -300,6 +301,19 @@ public enum Trackpad {
         return gesture.hasPrefix("E ") ? .asUsual : .nothing
     }
 
+    /// The voice's setting a two-finger turn changes with one key held, a step at a time, clockwise for more. As in
+    /// VoiceOver's own table (macOS 27.3, read 27 Dec 2026): Control the rate, Option the pitch, Command the volume of
+    /// the voice, not the Mac's. Two keys together are none of them. Pure.
+    nonisolated public static func speechTurn(_ line: String, held: CGEventFlags) -> (setting: String, by: Int)? {
+        guard let by = ["R cw": 1, "R ccw": -1][line] else { return nil }
+        switch held.intersection([.maskControl, .maskAlternate, .maskCommand, .maskShift]) {
+        case .maskControl: return ("rate", by)
+        case .maskAlternate: return ("pitch", by)
+        case .maskCommand: return ("volume", by)
+        default: return nil
+        }
+    }
+
     private static var toggledAt = Date.distantPast
     static func received(_ raw: String) {
         // The helper puts where a one-finger tap or a double-tap was after it.
@@ -335,7 +349,13 @@ public enum Trackpad {
             }
             return
         }
-        let keys = HeldModifiers.now()
+        let held = HeldModifiers.now(), keys = HeldModifiers.kinds(held)
+        if keys.shift || keys.other { HeldModifiers.usedByGesture.value = true }
+        if let turn = speechTurn(line, held: held) {
+            Speech.cancel()   // only the newest value, while the fingers go on turning
+            SynthRing.change(turn.setting, by: turn.by)
+            return
+        }
         switch meaning(of: line, shift: keys.shift, other: keys.other) {
         case .asUsual: touchLine = TouchLine()
         case .nothing: Log.io("trackpad: \(line) does nothing with these modifiers held"); return
@@ -619,9 +639,14 @@ public enum HeldModifiers {
     /// The flags of the last modifier key pressed or released, written on the keyboard's thread.
     nonisolated public static let pressed = Locked<UInt64>(0)
 
-    static func now() -> (shift: Bool, other: Bool) {
-        held(pressed: CGEventFlags(rawValue: pressed.value), system: CGEventSource.flagsState(.hidSystemState))
+    /// A gesture was made with a modifier held, so letting go of it is not that key pressed alone: Control's release
+    /// paused the new rate as it was being said. Set on main, taken by the keyboard's thread at the next modifier event.
+    nonisolated public static let usedByGesture = Locked(false)
+
+    static func now() -> CGEventFlags {
+        CGEventFlags(rawValue: pressed.value).intersection(CGEventSource.flagsState(.hidSystemState))
     }
+    static func kinds(_ held: CGEventFlags) -> (shift: Bool, other: Bool) { self.held(pressed: held, system: held) }
 
     /// Pure.
     nonisolated public static func held(pressed: CGEventFlags, system: CGEventFlags) -> (shift: Bool, other: Bool) {

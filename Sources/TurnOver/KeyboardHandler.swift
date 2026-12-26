@@ -512,6 +512,8 @@ nonisolated final class KeyboardHandler: @unchecked Sendable {
             // that type or run something (12 Oct 2026: "it isn't reading command, control, option").
             if InputManager.isInputHelpActive { announceModifier(code: code, flags: event.flags, capsIsTurnOver: capsAllowed(settings)) }
             if code == 57 { return capsFlags(event, settings) ? nil : Unmanaged.passUnretained(event) }   // caps lock's own event: nobody sees it while it is the TurnOver key
+            // A trackpad gesture came while it was down: not pressed alone.
+            if HeldModifiers.usedByGesture.value { HeldModifiers.usedByGesture.value = false; cancelLoneModifiers() }
             // Control pressed and released alone stops speech (NVDA: the control key cancels).
             let ctrl = event.flags.contains(.maskControl)
             if code == 59 || code == 62 {
